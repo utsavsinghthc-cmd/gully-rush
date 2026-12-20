@@ -1,15 +1,15 @@
-# Gully Rush 17.0
+# Gully Rush 16.0
 **Lucknow Fight Club · Utsav Singh**
  
-All eleven fighters and Sheru have animated 3D heads. The selection, match, and result portraits use six rendered poses from each head. Sheru has separate ear, eye and jaw animation. E, R and Super freeze the opponent and round timer until the animation ends. A guard already in place still works. Damage lands on the voice cue. Knockback, hit reactions and the KO follow the last frame. Both players need V17.
-V17 adds per-fighter guard, footwork, wind-up and release animations. All fighter faces use seven expression targets for speech, blinking, focus, smiles, surprise, smirks and pain. Kaal keeps a rigid lower mask. Combat and animation use the same contact frame. Disable camera motion in Settings for a steadier view.
-All 11 fighters have their own four Hindi calls and four signature attacks. The first round loser enters Excited mode through the rest of the match. To test it, open Practice, wait for Fight, pause while idle and choose Try Excited. Use Space or Super with full energy. Play with friends on V17.
+In V16, Lakshya, Lohit, Gagan and Raag use the four supplied excited portraits when they lose round one. E, R and Super freeze the opponent and round timer until the animation ends. A guard already in place still works. Damage lands on the voice cue. Knockback, hit reactions and the KO follow the last frame. Both players need V16.
+V16 adds per-fighter guard, footwork, wind-up and release animations. The eight newer faces use seven expression targets for speech, blinking, focus, smiles, surprise, smirks and pain. Kaal keeps a rigid lower mask. Combat and animation use the same contact frame. Disable camera motion in Settings for a steadier view.
+All 11 fighters have their own four Hindi calls and four signature attacks. The first round loser enters Excited mode through the rest of the match. To test it, open Practice, wait for Fight, pause while idle and choose Try Excited. Use Space or Super with full energy. Play with friends on V16.
 
-Version 17 matches each power hit to the final phrase of the Hindi clip. The rig follows a 60 Hz amplitude envelope. Pausing a local match suspends Web Audio and captions with the action. Use the same version on both devices.
+Version 16 matches each power hit to the final phrase of the Hindi clip. The rig follows a 60 Hz amplitude envelope. Pausing a local match suspends Web Audio and captions with the action. Use the same version on both devices.
  
 Sheru calls every winner by name in Hindi. Each fighter has one normal and one excited ultimate. E and R stay available in both modes. Short hit reactions are shared across three styles.
 
-Settings → Hindi audio previews each fighter and Sheru. Dialogue is generated with Kokoro-82M using blends of synthetic voices and bundled locally for offline use.
+Settings → Hindi audio previews each fighter and Sheru. Dialogue is generated with Kokoro-82M using blends of synthetic voices and bundled locally for offline use. The five supplied portraits are rendered on Lakshya, Lohit, Kaal, Raag and Gagan.
 
 Each power move uses a five-second animation timeline. Regular combos retain their fast timing. Speech amplitude controls facial motion.
 
@@ -82,8 +82,8 @@ The host selects the arena, opens Play with a friend and selects Host room. The 
 
 Open this folder in VS Code. Run node test.cjs to run the local room regression tests. No npm install is needed. ws.cjs bundles ws 8.23.4. Licenses for Three.js, Anton, PeerJS and ws are included.
 
-- art.js embeds the animated roster frames. Original photographs are excluded.
-- scene.js contains models, articulated heads, camera, animations and combat lighting.
+- art.js embeds the illustrated atlas. Original photographs are excluded.
+- scene.js contains models, portrait meshes, camera, animations and combat lighting.
 - arena.js includes the six stage backdrops, procedural court surfaces and stage props.
 - game.js contains combat and match rules. club.js contains local statistics, effects and settings.
 - combos.js defines all 66 fighter and key-pair combinations, loading and the multiplayer fighter selection.

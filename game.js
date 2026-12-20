@@ -89,17 +89,20 @@ let slot = 0,
   beat = 0,
   won;
 function tile(i, hot = false) {
-  return (
-    "--hero:" +
-    i +
-    ";--delay:" +
-    -0.42 * i +
-    "s;--row:" +
-    (hot ? 3 : 0) +
-    ";--ink:" +
-    badges[i] +
-    ";"
-  );
+  if (i >= 3)
+    return (
+      (hot && excitedPoints[i]
+        ? "background-image:var(--excitedFaces);background-color:"
+        : "background-image:var(--guestFaces);background-color:") +
+      outfit(i)[2] +
+      ";background-position:" +
+      (((i - 3) % 4) * 100) / 3 +
+      "% " +
+      (i >= 7 ? 100 : 0) +
+      "%;" +
+      (hot ? "filter:brightness(1.24) saturate(1.45)" : "")
+    );
+  return "background-position:" + (i * 100) / 3 + "% " + (hot ? 100 : 0) + "%";
 }
 function choose(id) {
   if (ids[1 - slot] === id) ids[1 - slot] = ids[slot];

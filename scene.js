@@ -70,503 +70,165 @@ function shadow(p, size) {
   p.add(o);
   return o;
 }
-// Local head coordinates, +Z faces the camera. Every portrait uses the same
-// geometry and expression controls as its arena counterpart.
-const complexions = [
-  "#b46643",
-  "#c67b4b",
-  "#c98559",
-  "#ad6344",
-  "#975335",
-  "#824431",
-  "#ae6240",
-  "#d59770",
-  "#283b3c",
-  "#9e5434",
-  "#bd744e",
-];
-const badges = [
-  "#ef2547",
-  "#00d59f",
-  "#4868ff",
-  "#24e7ff",
-  "#dba7ff",
-  "#ffbd3c",
-  "#ff4135",
-  "#54ecff",
-  "#63ffa2",
-  "#cbf455",
-  "#ffc43c",
-  "#ffc73d",
-];
-const darkInk = "#171320";
-function arcPart(p, c, points, r, closed = false) {
-  const curve = new T.CatmullRomCurve3(
-    points.map((q) => v(...q)),
-    closed,
+// The painted portrait is the UV skin of a convex face, with a closed dark back.
+// Pairs give the two silhouette edges at successive heights in the atlas.
+let faceAtlas;
+const atlasReady = new Promise((resolve, reject) => {
+  faceAtlas = new T.TextureLoader().load(
+    portraitURL,
+    resolve,
+    undefined,
+    reject,
   );
-  const g = new T.TubeGeometry(curve, closed ? 28 : 14, r, 6, closed);
-  g.userData.batched = true;
-  return shape(p, g, c, 0, 0, 0, 1, 1, 1);
-}
-function lidPair(parent, dog = false, mask = false) {
-  const pairs = [];
-  for (const side of [-1, 1]) {
-    const pivot = group(
-      parent,
-      side * (dog ? 0.154 : 0.172),
-      dog ? 0.072 : 0.018,
-      dog ? 0.272 : 0.346,
-    );
-    pivot.rotation.y = side * 0.29;
-    const eye = group(pivot);
-    const sclera = ball(
-      eye,
-      mask ? "!#73ff95" : dog ? "#482528" : "#f8e7d9",
-      0,
-      0,
-      0,
-      dog ? 0.084 : 0.121,
-      dog ? 0.096 : 0.081,
-      0.047,
-    );
-    const iris = group(eye, 0, 0, 0.036);
-    ball(
-      iris,
-      mask ? "!#eaffed" : dog ? "#241420" : "#572e26",
-      0,
-      0,
-      0,
-      0.062,
-      0.071,
-      0.022,
-    );
-    if (!mask) {
-      ball(iris, "#130f1a", 0, 0.001, 0.013, 0.046, 0.059, 0.019);
-      ball(iris, "!#fffdf6", -0.016, 0.029, 0.034, 0.016);
-      ball(iris, "!#ffeece", 0.02, -0.018, 0.032, 0.006);
-    }
-    const brow = group(pivot, 0, dog ? 0.137 : 0.112, 0.022);
-    if (dog) ball(brow, "#d0874d", 0, 0, 0, 0.073, 0.037, 0.031);
-    else {
-      arcPart(
-        brow,
-        mask ? "#47656b" : darkInk,
-        [
-          [-side * 0.119, -0.004, 0.014],
-          [side * 0.027, 0.022, 0.019],
-          [side * 0.122, 0.003, -0.022],
-        ],
-        mask ? 0.04 : 0.029,
-      );
-      arcPart(
-        eye,
-        darkInk,
-        [
-          [-0.12, 0, 0.006],
-          [0, 0.077, 0.012],
-          [0.12, 0, 0.006],
-        ],
-        0.012,
-      );
-    }
-    pairs.push({ pivot, eye, brow, iris, side, sclera });
+});
+faceAtlas.colorSpace = T.SRGBColorSpace;
+faceAtlas.anisotropy = 4;
+const portraitMat = new T.MeshStandardMaterial({
+  roughness: 0.94,
+  emissiveMap: faceAtlas,
+  emissive: 0xffffff,
+  emissiveIntensity: 0.39,
+  color: 0xcccccc,
+  vertexColors: true,
+  map: faceAtlas,
+  side: T.DoubleSide,
+});
+const profiles = [
+  [
+    [6, 183, 275],
+    [28, 130, 319],
+    [65, 95, 350],
+    [112, 78, 366],
+    [159, 82, 363],
+    [193, 96, 352],
+    [220, 82, 367],
+    [266, 93, 353],
+    [297, 108, 338],
+    [335, 121, 325],
+    [373, 159, 290],
+    [392, 199, 251],
+  ],
+  [
+    [9, 172, 299],
+    [25, 127, 324],
+    [60, 92, 337],
+    [104, 89, 351],
+    [151, 97, 355],
+    [188, 104, 348],
+    [220, 92, 360],
+    [261, 100, 350],
+    [294, 112, 339],
+    [325, 119, 328],
+    [371, 163, 284],
+    [391, 201, 248],
+  ],
+  [
+    [12, 188, 266],
+    [31, 139, 305],
+    [65, 101, 342],
+    [109, 84, 362],
+    [145, 89, 359],
+    [185, 99, 350],
+    [210, 84, 366],
+    [262, 96, 352],
+    [300, 110, 339],
+    [343, 124, 322],
+    [367, 154, 295],
+    [392, 202, 249],
+  ],
+];
+const skulls = new Map();
+function sculpt(id, hot) {
+  let key = id + 3 * Number(hot);
+  if (skulls.has(key)) return skulls.get(key);
+  let pos = [],
+    uv = [],
+    tri = [],
+    rows = profiles[id],
+    cols = 36,
+    shades = [];
+  // Extra contour rings keep the mouth and eyelids independent of the cheeks.
+  const eyes = [218, 221, 202][id],
+    lip = hot ? [322, 320, 312][id] : [317, 331, 300][id];
+  const extra = [
+    eyes - 32,
+    eyes - 14,
+    eyes,
+    eyes + 12,
+    eyes + 31,
+    lip - 21,
+    lip - 7,
+    lip + 6,
+    lip + 18,
+    lip + 32,
+  ];
+  const detailed = rows.slice();
+  for (const y of extra) {
+    const i = rows.findIndex((row) => row[0] >= y);
+    if (i < 1 || rows[i][0] === y) continue;
+    const k = (y - rows[i - 1][0]) / (rows[i][0] - rows[i - 1][0]);
+    detailed.push([
+      y,
+      ...[1, 2].map((n) => T.MathUtils.lerp(rows[i - 1][n], rows[i][n], k)),
+    ]);
   }
-  return (blink, focus, joy, shock, smirk, gaze) => {
-    for (const { eye, brow, iris, side } of pairs) {
-      eye.scale.y = Math.max(
-        0.046,
-        (1 - 0.96 * blink) * (1 - 0.29 * focus - 0.16 * joy + 0.16 * shock),
-      );
-      eye.rotation.z = side * (0.055 + 0.21 * focus - 0.11 * joy);
-      brow.position.y =
-        (dog ? 0.137 : 0.112) +
-        0.036 * shock -
-        0.024 * focus +
-        0.012 * joy +
-        (side < 0 ? 0.038 * smirk : 0);
-      brow.rotation.z = side * (0.1 + 0.42 * focus - 0.21 * shock - 0.11 * joy);
-      iris.position.x =
-        clamp(gaze, -1, 1) * (dog ? 0.012 : 0.031) - side * 0.009;
-    }
-  };
-}
-function sheruHead(h) {
-  const fur = "#201c2b",
-    shadowFur = "#100f19",
-    tan = "#d78c51",
-    muzzle = "#e1a369";
-  const still = group(h),
-    ears = [];
-  ball(still, fur, 0, 0.046, 0, 0.38, 0.383, 0.318);
-  ball(still, fur, 0, -0.116, 0.022, 0.338, 0.269, 0.294);
-  const eyes = lidPair(h, true);
-  for (const s of [-1, 1]) {
-    const ear = group(h, s * 0.297, 0.246, -0.04);
-    ball(ear, shadowFur, s * 0.076, -0.133, 0, 0.136, 0.247, 0.104).rotation.z =
-      s * 0.26;
-    ball(
-      ear,
-      "#553331",
-      s * 0.08,
-      -0.118,
-      0.06,
-      0.082,
-      0.162,
-      0.05,
-    ).rotation.z = s * 0.26;
-    ball(ear, fur, s * 0.055, -0.046, 0.058, 0.142, 0.139, 0.085);
-    ears.push([ear, s]);
-    ball(still, tan, s * 0.23, -0.134, 0.174, 0.11, 0.128, 0.086);
-    ball(still, muzzle, s * 0.092, -0.134, 0.338, 0.149, 0.112, 0.137);
-    for (let i = 0; i < 3; i++)
-      ball(
-        still,
-        "#85492f",
-        s * (0.105 + i * 0.027),
-        -0.133 - 0.023 * (i % 2),
-        0.472 - 0.011 * i,
-        0.009,
-      );
-  }
-  ball(still, fur, 0, 0.012, 0.285, 0.105, 0.117, 0.123);
-  ball(still, "#100e17", 0, -0.064, 0.446, 0.125, 0.075, 0.086);
-  ball(still, "#6b5960", -0.025, -0.029, 0.511, 0.055, 0.012, 0.014);
-  for (let s of [-1, 1])
-    ball(still, "#08060b", s * 0.066, -0.064, 0.515, 0.022, 0.014, 0.009);
-  const jaw = group(h, 0, -0.184, 0.211);
-  ball(jaw, "#b56a3d", 0, -0.054, 0.037, 0.174, 0.085, 0.145);
-  ball(jaw, "#370f20", 0, -0.006, 0.071, 0.164, 0.058, 0.134);
-  const tongue = ball(jaw, "#ff7181", 0, -0.027, 0.156, 0.085, 0.041, 0.091);
-  batch(still);
-  return (t, cheer, voice, look = 0) => {
-    const b = Math.max(0, 1 - Math.abs((t % 3.46) - 1.64) * 11);
-    eyes(b, 0, cheer ? 1 : 0, voice, 0, look);
-    jaw.rotation.x =
-      0.09 + 0.046 * sin(t * 3.4) + voice * 0.48 + (cheer ? 0.21 : 0);
-    tongue.position.z = 0.133 + 0.025 * voice + (cheer ? 0.035 : 0);
-    for (const [ear, s] of ears)
-      ear.rotation.z =
-        s * (0.06 + 0.043 * sin(t * 3 + s) + 0.19 * voice + (cheer ? 0.17 : 0));
-  };
-}
-function fighterHead(h, i) {
-  const skull = group(h),
-    skinTone = complexions[i],
-    mask = i === 8,
-    accent = badges[i],
-    locks = i === 4 ? "#c7c2be" : i === 7 ? "#492e29" : darkInk;
-  const faceWidth = [
-    1.04, 0.97, 1.08, 0.94, 0.96, 1.1, 0.98, 0.98, 1.04, 0.94, 1.01,
-  ][i];
-  skull.scale.x = faceWidth;
-  const still = group(skull);
-  cut(still, skinTone, [
-    [-0.525, 0.015, 0.02, 0.052],
-    [-0.513, 0.147, 0.172, 0.059],
-    [-0.46, 0.253, 0.245, 0.054],
-    [-0.338, 0.349, 0.318, 0.035],
-    [-0.14, 0.406, 0.37, 0.014],
-    [0.023, 0.421, 0.382],
-    [0.215, 0.417, 0.378],
-    [0.355, 0.367, 0.332],
-    [0.492, 0.241, 0.237],
-    [0.55, 0.009, 0.009],
-  ]);
-  const eyes = lidPair(skull, false, mask);
-  const smile = group(skull, 0, -0.284, 0.368);
-  const mouth = ball(smile, "#421526", 0, 0, 0, 0.159, 0.073, 0.027);
-  const teeth = ball(smile, "#fff4df", 0, 0.026, 0.012, 0.141, 0.033, 0.021);
-  const lip = ball(smile, "#df6968", 0, -0.044, 0.014, 0.087, 0.021, 0.018);
-  const cap = group(skull);
-  const beard = [0, 1, 2, 3, 4, 5, 7, 9, 10].includes(i),
-    beardColor = i === 4 ? "#4c4250" : i === 7 ? "#43272a" : "#231922";
-  for (const s of [-1, 1]) {
-    if (!mask) {
-      ball(still, skinTone, s * 0.404, -0.054, -0.018, 0.086, 0.143, 0.093);
-      ball(still, "#904235", s * 0.435, -0.057, 0.045, 0.037, 0.078, 0.027);
-      if ([3, 9].includes(i))
-        ball(still, gold, s * 0.441, -0.151, 0.051, 0.028);
-      if (beard) {
-        if ([0, 1, 4, 5, 10].includes(i))
-          arcPart(
-            still,
-            beardColor,
-            [
-              [s * 0.393, 0.062, 0.06],
-              [s * 0.381, -0.195, 0.105],
-              [s * 0.306, -0.368, 0.19],
-              [s * 0.144, -0.482, 0.213],
-              [0, -0.496, 0.218],
-            ],
-            i === 5 ? 0.093 : 0.058,
-          );
-        if (i !== 9)
-          arcPart(
-            still,
-            beardColor,
-            [
-              [0, -0.183, 0.409],
-              [s * 0.094, -0.19, 0.39],
-              [s * 0.179, -0.226, 0.344],
-              [s * (i === 2 ? 0.248 : 0.205), i === 2 ? -0.195 : -0.264, 0.309],
-            ],
-            i === 2 || i === 5 ? 0.043 : 0.024,
-          );
-      }
-    }
-    if (i === 0 || i === 3) {
-      const wire = i === 0 ? 0.021 : 0.009;
-      arcPart(
-        still,
-        i === 0 ? black : "#c0a883",
-        [
-          [s * 0.022, 0.095, 0.43],
-          [s * 0.141, 0.117, 0.442],
-          [s * 0.324, 0.09, 0.39],
-          [s * 0.308, -0.076, 0.389],
-          [s * 0.137, -0.098, 0.443],
-          [s * 0.046, -0.062, 0.448],
-        ],
-        wire,
-        true,
-      );
-      stick(
-        still,
-        black,
-        [s * 0.331, 0.065, 0.376],
-        [s * 0.436, 0.067, 0.026],
-        wire,
-      );
-      ball(still, i === 0 ? white : gold, s * 0.32, 0.076, 0.412, 0.013);
-    }
-  }
-  if (i === 0 || i === 3)
-    stick(still, black, [-0.044, 0.053, 0.446], [0.044, 0.053, 0.446], 0.016);
-  if (!mask) {
-    ball(still, skinTone, 0, -0.043, 0.369, 0.058, 0.117, 0.066);
-    ball(still, skinTone, 0, -0.116, 0.403, 0.085, 0.054, 0.061);
-    for (const s of [-1, 1])
-      ball(still, "#733932", 0.041 * s, -0.146, 0.439, 0.018, 0.009, 0.012);
-    if (beard)
-      ball(
-        still,
-        beardColor,
-        0,
-        -0.461,
-        0.265,
-        i === 7 ? 0.112 : 0.176,
-        i === 5 ? 0.14 : 0.083,
-        0.065,
-      );
-    if (i === 7 || i === 9)
-      ball(still, beardColor, 0, -0.394, 0.321, 0.054, 0.04, 0.02);
-  }
-  if (mask) {
-    smile.visible = false;
-    ball(still, "#10392b", 0, 0.106, -0.138, 0.538, 0.637, 0.435);
-    for (let s of [-1, 1]) {
-      arcPart(
-        still,
-        "#165338",
-        [
-          [0, 0.617, 0.204],
-          [s * 0.294, 0.493, 0.265],
-          [s * 0.444, 0.114, 0.22],
-          [s * 0.47, -0.198, 0.136],
-          [s * 0.54, -0.434, 0.027],
-        ],
-        0.084,
-      );
-      ball(
-        still,
-        "#506671",
-        s * 0.217,
-        -0.178,
-        0.313,
-        0.148,
-        0.065,
-        0.043,
-      ).rotation.z = s * 0.48;
-      rect(
-        still,
-        "#638080",
-        s * 0.13,
-        0.242,
-        0.344,
-        0.25,
-        0.089,
-        0.042,
-      ).rotation.z = s * 0.29;
-    }
-    ball(still, "#587476", 0, -0.062, 0.418, 0.072, 0.193, 0.072);
-    for (let k = -2; k < 3; k++)
-      rect(
-        still,
-        "#0a141d",
-        k * 0.05,
-        -0.302,
-        0.363 - 0.004 * Math.abs(k),
-        0.027,
-        0.124,
-        0.026,
-      );
-    rect(still, "!#8afeb3", 0, 0.332, 0.355, 0.088, 0.088, 0.044).rotation.z =
-      0.785;
-  } else if (i === 5) {
-    for (let s of [-1, 1]) {
-      arcPart(
-        still,
-        gold,
-        [
-          [s * 0.032, 0.167, 0.391],
-          [s * 0.142, 0.29, 0.359],
-          [s * 0.223, 0.422, 0.251],
-        ],
-        0.018,
-      );
-      arcPart(
-        still,
-        gold,
-        [
-          [s * 0.273, -0.086, 0.301],
-          [s * 0.24, -0.159, 0.296],
-          [s * 0.309, -0.216, 0.21],
-        ],
-        0.015,
-      );
-      arcPart(
-        still,
-        gold,
-        Array.from({ length: 12 }, (_, j) => [
-          s * 0.46 + 0.058 * cos((j * pi) / 6),
-          -0.19 + 0.082 * sin((j * pi) / 6),
-          0.053,
-        ]),
-        0.015,
-        true,
-      );
-    }
-    ball(still, gold, 0, 0.203, 0.385, 0.024, 0.044, 0.014);
-  } else {
-    const buzz = i === 3;
-    ball(
-      still,
-      locks,
-      0,
-      0.286,
-      -0.069,
-      0.448,
-      buzz ? 0.329 : 0.352,
-      buzz ? 0.447 : 0.406,
-    );
-    for (let s of [-1, 1])
-      ball(still, locks, s * 0.367, 0.221, -0.011, 0.087, 0.224, 0.206);
-    if (!buzz) {
-      ball(still, locks, 0, 0.378, 0.165, 0.421, 0.199, 0.262);
-      const count = i === 0 ? 11 : 8;
-      for (let k = 0; k < count; k++) {
-        const x = (k / (count - 1)) * 2 - 1;
-        const tuft = ball(
-          still,
-          locks,
-          x * 0.34,
-          (i === 2 ? 0.337 : i === 9 ? 0.38 : 0.449) +
-            0.076 * cos(2.4 * x) +
-            (i === 9 ? 0.027 * sin(7 * k) : 0),
-          0.245 - 0.131 * x * x,
-          i === 0 ? 0.126 : 0.101,
-          i === 9 ? 0.124 : i === 0 ? 0.135 : 0.172,
-          0.178,
+  const jaw = [],
+    blink = [];
+  detailed
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([y, left, right], j) => {
+      for (let k = 0; k <= cols; k++) {
+        let u = k / cols,
+          x = left + 5 + u * (right - left - 10);
+        let z =
+          Math.sqrt(Math.max(0, 1 - ((y - 199) / 200) ** 2)) *
+          Math.sqrt(4 * u * (1 - u));
+        let nose =
+          0.07 * Math.exp(-(((x - 222) / 32) ** 2 + ((y - 252) / 48) ** 2));
+        pos.push(
+          (x - 222) * 0.00345,
+          (208 - y) * 0.00352,
+          0.012 + 0.39 * z + nose,
         );
-        tuft.rotation.z =
-          i === 9
-            ? 0.36 * sin(k * 2)
-            : i === 4
-              ? -0.79
-              : i === 7
-                ? 0.52
-                : -0.64;
+        const light =
+          (0.67 + 0.33 * Math.pow(4 * u * (1 - u), 0.48)) *
+          (1 - 0.43 * T.MathUtils.smoothstep(y, 331, 394));
+        const mouth =
+          Math.exp(-(((x - 222) / 81) ** 2)) *
+          T.MathUtils.smoothstep(y, lip - 8, lip + 18);
+        const eyelid = Math.exp(
+          -(((Math.abs(x - 222) - 71) / 52) ** 2 + ((y - eyes) / 22) ** 2),
+        );
+        const articulation = Math.exp(
+          -(((x - 222) / 65) ** 2 + ((y - lip - 9) / 13) ** 2),
+        );
+        jaw.push(
+          -0.00024 * (x - 222) * articulation,
+          -mouth * (hot ? 0.061 : 0.048) - 0.023 * articulation,
+          0.021 * mouth,
+        );
+        blink.push(0, (y - eyes) * 0.00345 * eyelid, 0);
+        shades.push(light, light, light);
+        uv.push((id + x / 443.5) / 4, 1 - (Number(hot) + y / 443.5) / 2);
+        let a = j * (cols + 1) + k;
+        if (j && k)
+          tri.push(a - cols - 2, a - 1, a, a - cols - 2, a, a - cols - 1);
       }
-    }
-    if (i === 9) {
-      for (let q = -3; q <= 3; q++) {
-        ball(
-          still,
-          locks,
-          q * 0.102,
-          0.455 - 0.092 * Math.abs(q / 3),
-          0.208,
-          0.078,
-          0.187,
-          0.178,
-        ).rotation.z = -0.21;
-      }
-    }
-    if (i === 9)
-      for (let s of [-1, 1])
-        for (let j = 0; j < 3; j++)
-          ball(
-            still,
-            locks,
-            s * (0.357 + 0.018 * j),
-            -0.067 * j,
-            -0.209,
-            0.057,
-            0.32 + j * 0.051,
-            0.063,
-          );
-    if (i === 6) {
-      ball(still, "#c21b29", 0, 0.236, 0.023, 0.461, 0.099, 0.404);
-      rect(still, gold, 0, 0.233, 0.429, 0.075, 0.075, 0.016).rotation.z =
-        0.785;
-      for (let j = 0; j < 2; j++)
-        ball(
-          still,
-          "#e52b29",
-          0.484,
-          0.1 - j * 0.1,
-          -0.217,
-          0.251,
-          0.056,
-          0.051,
-        ).rotation.z = -0.79 + j * 0.49;
-    }
-    if (i === 10) {
-      ball(cap, "#f5deab", 0, 0.359, 0.02, 0.516, 0.4, 0.514);
-      ball(cap, "#ba3925", 0, 0.242, 0.327, 0.506, 0.057, 0.295);
-      rect(cap, "#c44326", 0, 0.449, 0.536, 0.164, 0.17, 0.023).rotation.z =
-        0.785;
-      rect(cap, white, 0, 0.449, 0.554, 0.068, 0.068, 0.021).rotation.z = 0.785;
-    }
-  }
-  batch(still);
-  const m = new Float32Array(7);
-  return {
-    morphTargetInfluences: m,
-    animate(t, hot, menu) {
-      const [talk, blink, focus, joy, shock, smirk, pain] = m;
-      const happy = hot && !mask ? Math.max(joy, 0.64 + 0.2 * sin(4 * t)) : joy;
-      eyes(
-        blink,
-        focus * (hot ? 0.56 : 1),
-        happy,
-        shock,
-        smirk,
-        menu ? 0.43 * sin(t * 1.7 + i) : 0.53 + 0.11 * sin(t * 3),
-      );
-      const open = clamp(
-        talk * 0.83 + 0.42 * happy + 0.34 * pain + (hot && i === 10 ? 0.45 : 0),
-      );
-      smile.scale.set(0.79 + happy * 0.36 + 0.1 * smirk, 0.18 + open * 1.07, 1);
-      smile.rotation.z = 0.11 * smirk - 0.07 * pain;
-      smile.position.y = -0.265 - open * 0.021;
-      teeth.visible = open > 0.19;
-      lip.visible = open > 0.36;
-      cap.visible = i === 10 && hot;
-    },
-  };
+    });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(tri);
+  geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
+  geo.computeVertexNormals();
+  geo.morphTargetsRelative = true;
+  geo.morphAttributes.position = [jaw, blink].map(
+    (array) => new T.Float32BufferAttribute(array, 3),
+  );
+  skulls.set(key, geo);
+  return geo;
 }
+
 const haloGeo = new T.TorusGeometry(1, 0.043, 6, 40);
 function signature(root, id) {
   let rig = group(root);
@@ -733,7 +395,7 @@ function fighter(index) {
     limbs = [];
   const coat = design?.[2] ?? ["#b02040", "#128061", "#242841"][id],
     glove = design?.[3] ?? ["#ff3941", "#1ae097", "#397cff"][id],
-    skin = complexions[index];
+    skin = ["#b96845", "#cb8055", "#ce8151"][id];
   let jacket = group(body);
   jacket.rotation.y = 0.62;
   const build = design?.[5] ?? [1, 0.975, 1.055][id];
@@ -887,10 +549,13 @@ function fighter(index) {
   rect(jacket, gold, 0, 0.336, 0.341, 0.04, 0.079, 0.016);
 
   head.scale.set(0.652, 0.581, 0.653).multiplyScalar(build);
-  const face = fighterHead(head, index);
+  const face = design
+    ? new T.Mesh(guestMesh(index), extraFaces)
+    : new T.Mesh(sculpt(id, false), portraitMat);
+  head.add(face);
   if (design) {
     const alloy = index === 7 || index === 8;
-
+    ball(head, index === 8 ? coat : hair, 0, 0.054, -0.059, 0.354, 0.513, 0.294);
     for (let side of [-1, 1]) {
       if (alloy || index === 5)
         ball(jacket, coat, side * 0.404, 0.711, 0, 0.234, 0.168, 0.271);
@@ -922,6 +587,14 @@ function fighter(index) {
         0.125,
         0.04,
       ).rotation.z = 0.785;
+  } else {
+    ball(head, "#221921", 0, 0.043, -0.053, 0.431, 0.613, 0.35);
+    ball(head, "#2a1820", 0, -0.32, -0.019, 0.335, 0.293, 0.214);
+    for (const sign of [-1, 1]) {
+      ball(head, skin, sign * 0.427, -0.085, -0.016, 0.056, 0.125, 0.069);
+      ball(head, "#743529", sign * 0.439, -0.092, 0.029, 0.031, 0.081, 0.025);
+    }
+    ball(head, hair, 0, 0.366, -0.03, 0.47, 0.325, 0.323);
   }
   for (let s of [-1, 1]) {
     const sleeve = garment(body, coat, accent, true),
@@ -1160,7 +833,7 @@ function emote(a, f, t, idle, blink, volume, hit, charge, guard, impact, down) {
   const flinch = sin(pi * clamp(impact * 2.3));
   m[0] = clamp(Math.max(volume, shout * 0.92, pain * 0.68, 0.39 * win));
   m[1] = clamp(Math.max(blink, flinch * 0.93, down * 0.9));
-  {
+  if (i >= 3) {
     m[2] = tension * (1 - pain);
     m[3] = clamp(win + 0.49 * grin * (idle ? 1 : 0.26)) * (1 - pain);
     m[4] = clamp(
@@ -1169,7 +842,6 @@ function emote(a, f, t, idle, blink, volume, hit, charge, guard, impact, down) {
     m[5] = clamp((idle ? 0.8 * grin : 0.21 * beat) + 0.45 * win) * (1 - pain);
     m[6] = pain;
   }
-  a.face.animate(t, !!f.hot, idle);
   a.head.rotation.x += 0.1 * tension - 0.1 * shout - 0.08 * win + 0.05 * grin;
   a.head.rotation.z +=
     0.078 * (idle ? grin : 0) + win * 0.09 * sin(t * 6) - 0.084 * flinch;
@@ -1519,6 +1191,15 @@ function pose(a, f, t) {
     (f.win ? 0.035 : 0.46) + 0.065 * breath + 0.21 * hit - 0.23 * wind;
   head.rotation.x = (f.block ? 0.16 : 0.045) + 0.044 * cos(t * 6) - 0.16 * hit;
   head.rotation.z = 0.035 * sin(t * 5) + (f.stun > 0 ? 0.22 : 0);
+  if (excitedPoints[f.skin]) {
+    face.geometry = guestMesh(f.skin, !!f.hot);
+    face.material = f.hot ? excitedFaces : extraFaces;
+  }
+  if (f.skin < 3)
+    face.geometry = sculpt(
+      f.id,
+      !!(f.hot || f.win || act === "super" || f.act?.skill !== undefined),
+    );
   const volume =
     activeSpeaker === f.skin
       ? mouthLevel(speaking?.mode === "skill" ? 4 + f.skin : f.id)
@@ -1830,8 +1511,8 @@ function dog() {
   shape(torso, rod, "#241820", 0, 0.85, 0, 0.19, 0.35, 0.174);
   ball(torso, "#262031", 0, 0.793, 0.008, 0.264, 0.105, 0.23);
   ball(torso, "#b42424", 0, 0.822, 0.011, 0.233, 0.069, 0.222);
-  h.scale.setScalar(0.91);
-  const face = sheruHead(h);
+  ball(h, "#17121c", 0, 0.054, -0.026, 0.271, 0.333, 0.247);
+  const face = refereeFace(h);
   return { p, torso, h, arms, legs, face };
 }
 function officiate(fs, t, dt, cheer) {
@@ -1839,20 +1520,16 @@ function officiate(fs, t, dt, cheer) {
   const verdict = cheer && score?.[won] === 2;
   const close = verdict ? T.MathUtils.smoothstep(3.96 - delay, 0.29, 1.42) : 0;
   ref.close = close;
-  p.position.z = -2.14 + close * 3.75;
-  h.position.y = 1.124 + 0.012 * sin(4 * t);
+  p.position.z = -2.14 + close * 4.15;
+  h.position.y = 1.174 + 0.019 * sin(5 * t);
   const speakingLevel = mouthLevel(3);
-
+  face(t, cheer, speakingLevel);
   const mid = (fs[0].x + fs[1].x) / 2,
     gap = fs[1].x - fs[0].x;
   // Move into a clear sightline when fighters clinch.
   if (gap > 2.43) ref.side = 0;
   else if (gap < 2.19 && !ref.side) ref.side = mid > 0 ? -1 : 1;
-  let goal = clamp(
-    mid + (ref.side || 0) * 1.9 * (1 - close),
-    mid - 1.95,
-    mid + 1.95,
-  );
+  let goal = mid + (ref.side || 0) * (1.46 + gap * 0.45) * (1 - close);
   let dx = goal - p.position.x,
     walk = clamp(Math.abs(dx) * 2);
   p.position.x += clamp(dx, -dt * 4, dt * 4);
@@ -1863,20 +1540,17 @@ function officiate(fs, t, dt, cheer) {
         ? -1
         : 1
       : clamp((mid - p.position.x) * 0.51 + 0.35 * sin(t * 2), -0.8, 0.8);
-  ref.gaze = T.MathUtils.damp(ref.gaze ?? 0, look, 7, dt);
-  look = ref.gaze;
-  face(t, cheer, speakingLevel, look * (1 - close));
   ref.lift = T.MathUtils.damp(ref.lift || 0, signal ? 1 : 0, 9, dt);
   torso.position.y =
     1 + 0.024 * sin(5 * t) + walk * 0.039 * Math.abs(sin(t * 10));
   torso.rotation.y = look * 0.29;
-  h.rotation.set(0.032 * sin(t * 4), look * 0.47, 0.035 * cos(t * 3));
+  h.rotation.set(0.07 * sin(t * 5), look * 0.65, 0.08 * cos(t * 3));
   h.rotation.y *= 0.51 * (1 - close);
   torso.rotation.y *= 1 - close;
-  h.rotation.x += close * 0.043 * sin(t * 6) + 0.041 * speakingLevel;
+  h.rotation.x += close * 0.094 * sin(t * 8) + 0.082 * speakingLevel;
   for (let { s, leg } of legs) leg.rotation.x = s * 0.47 * sin(t * 12) * walk;
   for (let { s, arm, fore, hand } of arms) {
-    let lift = cheer && s !== (fs[0].win ? -1 : 1) ? 0 : ref.lift;
+    let lift = cheer && s !== look ? 0 : ref.lift;
     arm.rotation.z =
       s * (0.27 + lift * (cheer ? 1.94 : 1.17) + 0.052 * sin(4 * t));
     arm.rotation.x = -0.16 - walk * s * 0.29 * sin(t * 12);
@@ -2548,6 +2222,110 @@ function drawArt(rig, f, u) {
   }
   texture.needsUpdate = true;
 }
+// Atlas columns 4 and 8 provide the referee's calm and cheering expressions.
+// The muzzle projects forward while both ears fold back independently.
+const dogMaterial = portraitMat.clone();
+
+dogMaterial.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `
+ #include <map_fragment>
+ vec3 fur=texture2D(map,vMapUv).rgb;
+ if(fur.g>.30 && fur.r>.44 && fur.b<.094 && fur.g>fur.r*.39 && abs(vMapUv.x-.875)>.041)discard;
+ `,
+  );
+};
+function refereeFace(h) {
+  const profiles = [
+    [
+      [20, 189, 262],
+      [39, 135, 313],
+      [72, 98, 346],
+      [108, 69, 377],
+      [150, 46, 397],
+      [191, 59, 384],
+      [220, 75, 368],
+      [249, 94, 349],
+      [266, 111, 335],
+      [283, 133, 315],
+      [318, 149, 300],
+      [346, 169, 277],
+      [366, 196, 251],
+    ],
+    [
+      [35, 193, 249],
+      [56, 127, 316],
+      [88, 87, 369],
+      [128, 49, 389],
+      [159, 28, 413],
+      [205, 25, 416],
+      [236, 43, 402],
+      [254, 83, 368],
+      [269, 111, 330],
+      [292, 128, 318],
+      [323, 143, 303],
+      [351, 163, 283],
+      [381, 188, 256],
+    ],
+  ];
+  const faces = profiles.map((rows, hot) => {
+    let points = [],
+      tex = [],
+      tint = [],
+      index = [],
+      n = 32;
+    rows.forEach(([y, l, r], row) => {
+      for (let i = 0; i <= n; i++) {
+        let u = i / n,
+          x = l + (r - l) * u,
+          dx = (x - 222) / 210;
+        let snout = Math.exp(-((dx * 2.5) ** 2 + ((y - 264) / 89) ** 2));
+        const z =
+          0.29 * Math.sqrt(4 * u * (1 - u)) + 0.19 * snout - 0.17 * dx * dx;
+        points.push((x - 222) * 0.00245, (189 - y) * 0.00248, z);
+        tex.push((3 + x / 443.5) / 4, 1 - (hot + y / 443.5) / 2);
+        tint.push(1, 1, 1);
+        const a = row * (n + 1) + i;
+        if (i && row) index.push(a - n - 2, a - 1, a, a - n - 2, a, a - n - 1);
+      }
+    });
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(tex, 2));
+    geo.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    geo.userData.batched = true;
+    const mesh = new T.Mesh(geo, dogMaterial);
+    h.add(mesh);
+    return { mesh, points };
+  });
+  return (t, cheer, talk) => {
+    faces[0].mesh.visible = !cheer;
+    faces[1].mesh.visible = cheer;
+    const { mesh, points } = faces[+cheer],
+      pos = mesh.geometry.attributes.position;
+    const blink = Math.max(0, 1 - Math.abs((t % 3.1) - 1.6) * 14);
+    for (let j = 0; j < pos.count; j++) {
+      const x = points[j * 3],
+        y = points[j * 3 + 1];
+      const ear = clamp((Math.abs(x) - 0.24) * 6);
+      const jaw = clamp((-y - 0.14) * 5);
+      const eyelid = clamp(1 - Math.abs(y - 0.088) * 12) * (1 - ear);
+      pos.setY(
+        j,
+        y +
+          ear * 0.04 * sin(t * 6 + x * 5) -
+          jaw * (0.065 * talk + 0.008 * (1 + sin(16 * t))) -
+          0.025 * blink * eyelid,
+      );
+    }
+    pos.needsUpdate = true;
+  };
+}
+// Continuous, tapered fabric follows the animated joint chain. Narrow rings
+// either side of the bend soften the silhouette and preserve joint volume.
 const knit = new T.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.88,

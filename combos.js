@@ -229,10 +229,14 @@ async function boot() {
     await Promise.all([
       cityReady,
       expansionReady,
-
+      atlasReady,
       document.fonts.load("16px Anton"),
     ]);
     await step(35, "Preparing fighters");
+    for (let i = 0; i < 3; i++) {
+      sculpt(i, false);
+      sculpt(i, true);
+    }
     await step(54, "Building the arena");
     menu();
     await frame();
