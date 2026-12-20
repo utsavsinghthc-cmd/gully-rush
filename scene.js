@@ -386,6 +386,21 @@ function cut(p, color, rows) {
   g.computeVertexNormals();
   return shape(p, g, color, 0, 0, 0, 1, 1, 1);
 }
+function crownRig(head){
+  const crown=group(head,0,.54,.04);
+  shape(crown,rod,"#ec8f19",0,0,0,.431,.125,.365);
+  for(const y of [-.058,.058])shape(crown,rod,"!#ffdf74",0,y,0,.446,.022,.378);
+  for(let i=0;i<10;i++){
+    const a=i*pi/5,x=.365*sin(a),z=.316*cos(a),h=i%2?.13:.21;
+    shape(crown,taper,"#ffbe32",x,.07,.98*z,.066,.11,.066);
+    const point=rect(crown,"#ffca39",x,.11,z,.127,h,.09);
+    point.rotation.order="YXZ";point.rotation.y=a;point.rotation.z=.785;
+    ball(crown,"!#fff1b0",x,.102+h*.55,z,.027);
+    ball(crown,i%2?"!#fff2aa":"!#b80f30",.438*sin(a),0,.374*cos(a),.04);
+  }
+  batch(crown);crown.visible=false;
+  return crown;
+}
 function fighter(index) {
   const id = rig(index),
     design = outfit(index);
@@ -804,6 +819,7 @@ function fighter(index) {
   return {
     build,
     jacket,
+    crown:index===2?crownRig(head):null,
     trail: makeTrail(stage, id),
     signature: signature(root, id),
     artPlane: makeArtPlane(root),
@@ -1289,6 +1305,20 @@ function pose(a, f, t) {
     body.position.x += live * (book[6] - 0.15) * hit;
     body.rotation.z += live * book[4] * sin(rhythm);
   }
+  if(a.crown){
+    const champion=f.win && royalWin();
+    a.crown.visible=champion && finalTime()>2.45;
+    if(champion){
+      const e=finalTime(), bow=sin(pi*T.MathUtils.smoothstep(e,2.05,3.55));
+      const land=T.MathUtils.smoothstep(e,2.45,3.21);
+      a.crown.position.y=.515+(1-land)*.77;
+      a.crown.scale.setScalar(.68+.32*land);
+      a.crown.rotation.y=(1-land)*1.9;
+      a.jacket.rotation.y*=1-T.MathUtils.smoothstep(e,1.6,2.7);
+      head.rotation.x+=.29*bow-.105*land;
+      body.rotation.z-=.11*bow;
+    }
+  }
   // Apply the final rotation around the neck socket, with the same jaw clearance for every build.
   head.position.set(0, 0.886 - 0.026 * guard, 0.012);
   head.position.add(
@@ -1394,6 +1424,12 @@ function pose(a, f, t) {
             ),
         up,
       );
+    }
+    if(f.win && f.skin===2 && royalWin()){
+      const e=finalTime(), raise=T.MathUtils.smoothstep(e,3.22,4.17);
+      const salute=v(s<0?.08:.51,s<0?.61:.25,s<0?.53:.23);
+      salute.lerp(v(s*.71,1.46+.04*sin(6*e),.14),raise);
+      wrist.lerp(salute,T.MathUtils.smoothstep(e,.25,1.75));
     }
     if(f.skin===2 && !f.win && !f.stun && !f.act){
       if(idle) wrist.x+=s*.116;
@@ -1561,7 +1597,7 @@ function dog() {
 function officiate(fs, t, dt, cheer) {
   const { p, torso, h, arms, legs, face } = ref;
   const verdict = cheer && score?.[won] === 2;
-  const close = verdict ? T.MathUtils.smoothstep(3.96 - delay, 0.29, 1.42) : 0;
+  const close = verdict ? T.MathUtils.smoothstep(finalTime(), .29, 1.25)*(royalWin()?1-T.MathUtils.smoothstep(finalTime(),1.68,2.58):1) : 0;
   ref.close = close;
   p.position.z = -2.14 + close * 4.15;
   h.position.y = 1.174 + 0.019 * sin(5 * t);
@@ -1794,6 +1830,20 @@ function draw(fs, t, dt, cheer) {
     cam.position.lerp(v(ref.p.position.x, 2.05, prefs.motion ? 5.72 : 6.8), p);
     cam.lookAt(T.MathUtils.lerp(focus, ref.p.position.x, p), 1.62, 2 * p);
   }
+  if(cheer && royalWin()){
+    const e=finalTime(), hero=fs[won], move=T.MathUtils.smoothstep(e,1.76,2.68);
+    const rise=T.MathUtils.smoothstep(e,3.15,4.38);
+    const arc=prefs.motion?hero.dir*.76*sin((e-3.85)*1.06):0;
+    const centre=hero.x;
+    const distance=Math.max(3.76+rise*.92,2.22/cam.aspect);
+    cam.position.lerp(v(centre+arc,2.16-.82*rise,distance),move);
+    cam.lookAt(T.MathUtils.lerp(T.MathUtils.lerp(focus,ref.p.position.x,ref.close),centre,move),
+      1.62+.62*move-.24*rise,2*ref.close*(1-move));
+    if(prefs.motion && e>=3.2 && !actors[won].celebrated){
+      actors[won].celebrated=true;
+      for(const s of [-1,1])burst(centre+s*.63,2.68,"!#ffbc28");
+    }
+  }else for(const actor of actors)actor.celebrated=false;
   cityFrame();
   renderer.render(scene, cam);
 }

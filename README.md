@@ -1,5 +1,7 @@
 # Gully Rush — Nawab Edition
 
+Original score — Awadh Beat (title and combat) and Shahi Salaam (Nawab selection and match victory). Audio begins on the first tap or key.
+
 Developer Utsav Singh plays Nawab. Select Nawab to replay the three-second intro.
 
 Nawab’s Sheet Lehar (E), Shahi Mukka (R) and both Super variants bypass guard on contact. Distance, energy and evasion still apply.

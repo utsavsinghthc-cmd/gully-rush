@@ -2355,3 +2355,18 @@ main nav .wild{color:#42f8db}
  #royal button{right:auto;left:4%}
  #boot:before{background:linear-gradient(90deg,#100921c9,transparent 64%)}
 }
+#decision.coronation{bottom:0;background:linear-gradient(transparent,#190a19c9 58%,#0f0816);padding:5vh 0 2.5vh;color:#fff1bf;isolation:isolate}
+#decision.coronation b{font-size:min(10vw,8vh);text-shadow:1px 3px #912518,2px 5px #321427;letter-spacing:.025em}
+#decision.coronation small{font:900 min(2.8vw,2.3vh) Arial;letter-spacing:.14em;color:#ffcd5f}
+#decision.coronation:after{content:"";display:block;margin:1vh auto 0;width:36%;height:2px;background:linear-gradient(90deg,transparent,#ffbc42,white,#ffbc42,transparent)}
+#decision.coronation i{position:fixed;bottom:100vh;width:6px;height:12px;background:#ffc543;animation:goldRain 2.8s linear both;z-index:-1}
+#decision.coronation i:nth-of-type(3n){background:#fff0a3}
+#decision.coronation i:nth-of-type(4n){background:#ec6630}
+@keyframes goldRain{0%{transform:translateY(-4vh)}100%{transform:translate(4vw,111vh) rotate(610deg) rotateY(720deg)}}
+@media(orientation:portrait){
+ #decision.coronation{height:41dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2dvh;background:radial-gradient(ellipse at top,#522432 0%,#190d22 58%,#0c0912);border-top:2px solid #ffbd4d;padding:0}
+ #decision.coronation[hidden]{display:none}
+ #decision.coronation:before{content:"VICTORY";font:400 min(17vw,10dvh)/1 Anton;color:#ffca43;transform:skew(-8deg);text-shadow:3px 4px #912518}
+ #decision.coronation b{font-size:min(12vw,6dvh)}
+ #decision.coronation:after{content:"NE BAAZI MAAR LI!";background:none;width:100%;height:auto;font:900 min(3.3vw,1.9dvh) Arial;letter-spacing:.18em;color:#ffc450}
+}

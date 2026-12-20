@@ -442,6 +442,52 @@ function powerScale(f) {
   // Advance only the performer over the five-second clip.
   return f.act.duration / 5;
 }
+const royalLength=6.4;
+function royalWin(){
+  return (phase==="result" || phase==="end") && score[won]===2 && ids[won]===2;
+}
+function finalTime(){return (royalWin()?royalLength:3.96)-delay}
+let scoreCue="", scoreSource, scoreGain, scoreVersion=0, unlocked=false;
+function unlockScore(){
+  unlocked=true;
+  if(!mute && music) initAudio();
+  scoreMix();
+}
+for(const evt of ["pointerdown","keydown"])addEventListener(evt,unlockScore,{once:true});
+function scoreMix(){
+  if(!unlocked)return;
+  const next=!mute && music && prefs.volume && !document.hidden ?
+    (royal.open?"entry":royalWin() && phase==="result"?"victory":"title"):"";
+  if(next!==scoreCue){
+    scoreCue=next;
+    const version=++scoreVersion;
+    if(scoreSource){
+      scoreGain.gain.setTargetAtTime(0,ctx.currentTime,.048);
+      scoreSource.stop(ctx.currentTime+.26);
+      scoreSource=null;
+    }
+    if(!next)return;
+    if(!ctx)initAudio();
+    if(!ctx)return;
+    decodeClip(soundtrack[+(next!=="title")]).then(buf=>{
+      if(version!==scoreVersion)return;
+      const node=ctx.createBufferSource();
+      node.buffer=buf;
+      node.loop=next==="title";
+      scoreGain=ctx.createGain();
+      scoreGain.gain.value=0;
+      node.connect(scoreGain).connect(ctx.destination);
+      node.start(0,next==="victory"?clamp(finalTime(),0,buf.duration):0);
+      scoreSource=node;
+    }).catch(()=>{});
+  }
+  if(scoreSource){
+    const level=speaking?.mode==="winner" ? .095 : speaking ? .14 :
+      scoreCue==="title"?(phase==="menu" ? .49 : .21):.52;
+    scoreGain.gain.setTargetAtTime(level*prefs.volume/100,ctx.currentTime,.07);
+  }
+}
+document.addEventListener("visibilitychange",scoreMix);
 function presentation(pair) {
   const caster = phase === "fight" && powerAction(pair);
   const card = $("#powerCard");
@@ -479,14 +525,23 @@ function presentation(pair) {
     card.hidden = true;
     document.body.classList.remove("cut");
   }
-  if (phase === "result" && score[won] === 2 && delay < 3.25) {
+  if (phase === "result" && score[won] === 2 && finalTime() > .71) {
     const banner = $("#decision");
     if (banner.hidden) {
       const winner = ids[won];
       $("#call").textContent = $("#event").textContent = "";
       document.body.classList.add("verdict");
       banner.hidden = false;
-      banner.querySelector("b").textContent = names[winner] + " JEET GAYE!";
+      banner.classList.toggle("coronation", winner===2);
+      banner.querySelectorAll("i").forEach(el=>el.remove());
+      if(winner===2 && prefs.motion)for(let n=0;n<44;n++){
+        const foil=document.createElement("i");
+        foil.style.left=((n*37)%96)+"%";
+        foil.style.animationDelay=(2.28+(n*17%36)/18)+"s";
+        banner.append(foil);
+      }
+      banner.querySelector("small").textContent=winner===2?"SHERU BHAI  /  LUCKNOW KE ASLI NAWAB":"SHERU BHAI KA FAISLA";
+      banner.querySelector("b").textContent = winner===2?"UTSAV SINGH":names[winner] + " JEET GAYE!";
       sayHindi(verdictSlot(winner), 3, "winner");
       tone(634, 0.29, "triangle", 905, 0.055);
     }
@@ -1189,7 +1244,7 @@ function finish() {
   won = fs[0].hp > fs[1].hp ? 0 : 1;
   score[won]++;
   phase = "result";
-  delay = score[won] === 2 ? 3.96 : 2.25;
+  delay = score[won] === 2 ? (ids[won]===2?royalLength:3.96) : 2.25;
   clearInput();
   fs.forEach((f, i) => {
     f.down = i === won ? 0 : 1;
@@ -1277,18 +1332,6 @@ function tick(dt) {
   if (tm > comboUntil) clearCombo();
   notice -= dt;
   if (notice <= 0) $("#event").textContent = "";
-  if (music && tm > beat) {
-    backingTrack();
-    tone(
-      [82, 82, 123, 98, 73, 110, 98, 123][Math.floor(beat * 4) % 8] *
-        (map ? 1.25 : 1),
-      0.17,
-      "triangle",
-      61,
-      0.04,
-    );
-    beat += 0.25;
-  }
   if (phase === "intro") {
     delay -= dt;
     if (delay < 0.65) $("#call").textContent = "Fight!";
@@ -1358,7 +1401,7 @@ function tick(dt) {
     }
   }
 }
-let prev = 0;
+let prev = 0, lastRoyalFrame=0;
 function loop(now) {
   requestAnimationFrame(loop);
   let dt = Math.min(
@@ -1366,6 +1409,7 @@ function loop(now) {
     Math.max(0, (now - prev) / 1000),
   );
   prev = now;
+  scoreMix();
   if (!paused) syncCaption();
   if (phase === "menu") {
     preview(now);
@@ -1391,6 +1435,11 @@ function loop(now) {
     const elapsed = ctx.currentTime - speaking.start;
     const position = (5 * performer.act.time) / performer.act.duration;
     dt = clamp(elapsed - position, 0, 0.35);
+  }
+  if(royalWin() && scoreCue==="victory" && scoreSource && ctx.state==="running") dt=Math.min(.25,Math.max(dt,(now-lastRoyalFrame)/1000));
+  lastRoyalFrame=now;
+  if(royalWin() && speaking?.mode==="winner" && speaking.node && ctx.state==="running"){
+    dt=clamp(.72+ctx.currentTime-speaking.start-finalTime(),0,.32);
   }
   if (stop > 0) {
     const elapsed = Math.min(stop, dt);
