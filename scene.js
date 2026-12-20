@@ -386,19 +386,21 @@ function cut(p, color, rows) {
   g.computeVertexNormals();
   return shape(p, g, color, 0, 0, 0, 1, 1, 1);
 }
-function fighter(id) {
+function fighter(index) {
+  const id = rig(index),
+    design = outfit(index);
   const root = group(stage),
     body = group(root),
     head = group(body, 0, 1.098, 0),
     limbs = [];
-  const coat = ["#b02040", "#128061", "#242841"][id],
-    glove = ["#ff3941", "#1ae097", "#397cff"][id],
+  const coat = design?.[2] ?? ["#b02040", "#128061", "#242841"][id],
+    glove = design?.[3] ?? ["#ff3941", "#1ae097", "#397cff"][id],
     skin = ["#b96845", "#cb8055", "#ce8151"][id];
   let jacket = group(body);
   jacket.rotation.y = 0.62;
-  const build = [1, 0.975, 1.055][id];
+  const build = design?.[5] ?? [1, 0.975, 1.055][id];
   const trim = ["#68112a", "#093d39", "#111328"][id];
-  const accent = [glove, "#adff59", "#f8b53a"][id];
+  const accent = design?.[3] ?? [glove, "#adff59", "#f8b53a"][id];
   jacket.scale.x = build;
   cut(jacket, coat, [
     [0.03, 0.31, 0.25],
@@ -442,9 +444,16 @@ function fighter(id) {
     new T.Float32BufferAttribute(neckTint, 3),
   );
   neck.geometry.userData.batched = true;
-  const tintKey = "neck" + id;
+  const tintKey = "neck" + index;
   neck.material = mats[tintKey] ??= new T.MeshStandardMaterial({
-    color: skin,
+    color:
+      index === 7
+        ? "#484769"
+        : index === 8
+          ? "#142d26"
+          : index === 9
+            ? "#975844"
+            : skin,
     vertexColors: true,
     roughness: 0.9,
   });
@@ -540,15 +549,53 @@ function fighter(id) {
   rect(jacket, gold, 0, 0.336, 0.341, 0.04, 0.079, 0.016);
 
   head.scale.set(0.652, 0.581, 0.653).multiplyScalar(build);
-  const face = new T.Mesh(sculpt(id, false), portraitMat);
+  const face = design
+    ? new T.Mesh(guestMesh(index), extraFaces)
+    : new T.Mesh(sculpt(id, false), portraitMat);
   head.add(face);
-  ball(head, "#221921", 0, 0.043, -0.053, 0.431, 0.613, 0.35);
-  ball(head, "#2a1820", 0, -0.32, -0.019, 0.335, 0.293, 0.214);
-  for (const sign of [-1, 1]) {
-    ball(head, skin, sign * 0.427, -0.085, -0.016, 0.056, 0.125, 0.069);
-    ball(head, "#743529", sign * 0.439, -0.092, 0.029, 0.031, 0.081, 0.025);
+  if (design) {
+    const alloy = index === 7 || index === 8;
+    ball(head, index === 8 ? coat : hair, 0, 0.054, -0.059, 0.354, 0.513, 0.294);
+    for (let side of [-1, 1]) {
+      if (alloy || index === 5)
+        ball(jacket, coat, side * 0.404, 0.711, 0, 0.234, 0.168, 0.271);
+      if (index === 6 || index === 10)
+        stick(
+          jacket,
+          accent,
+          [side * 0.19, 0.825, 0],
+          [side * 0.35, 0.43, -0.33],
+          0.055,
+        );
+      for (let k = 0; k < (index % 3) + 1; k++)
+        stick(
+          jacket,
+          accent,
+          [side * 0.036, 0.25 + 0.058 * k, 0.32],
+          [side * 0.24, 0.35 + 0.058 * k, 0.259],
+          0.014,
+        );
+    }
+    if (alloy)
+      rect(
+        jacket,
+        "!" + accent,
+        0,
+        0.46,
+        0.344,
+        0.125,
+        0.125,
+        0.04,
+      ).rotation.z = 0.785;
+  } else {
+    ball(head, "#221921", 0, 0.043, -0.053, 0.431, 0.613, 0.35);
+    ball(head, "#2a1820", 0, -0.32, -0.019, 0.335, 0.293, 0.214);
+    for (const sign of [-1, 1]) {
+      ball(head, skin, sign * 0.427, -0.085, -0.016, 0.056, 0.125, 0.069);
+      ball(head, "#743529", sign * 0.439, -0.092, 0.029, 0.031, 0.081, 0.025);
+    }
+    ball(head, hair, 0, 0.366, -0.03, 0.47, 0.325, 0.323);
   }
-  ball(head, hair, 0, 0.366, -0.03, 0.47, 0.325, 0.323);
   for (let s of [-1, 1]) {
     const sleeve = garment(body, coat, accent, true),
       trouser = garment(body, "#232139", accent, false);
@@ -748,6 +795,317 @@ function fighter(id) {
     shadow: shadow(stage, 0.87),
   };
 }
+// Pose grammar. Each row selects E, R, normal and excited movement phrases,
+// followed by guard height, stance width, weight transfer and roundhouse arc.
+const motionBook = [
+  ["sight", "rise", "lens", "orbit", 0.07, 0.408, 0.16, 0.18],
+  ["sprint", "wheel", "flash", "cyclone", -0.07, 0.47, 0.27, 0.32],
+  ["bow", "hammer", "salute", "quarry", 0.01, 0.52, 0.12, 0.12],
+  ["draw", "wheel", "arrow", "volley", 0.045, 0.495, 0.22, 0.23],
+  ["bow", "echo", "wave", "canon", -0.05, 0.43, 0.14, 0.31],
+  ["quarry", "stomp", "hammer", "summit", 0.105, 0.57, 0.21, 0.13],
+  ["wheel", "flash", "orbit", "phoenix", 0.025, 0.478, 0.24, 0.37],
+  ["rise", "sight", "reactor", "pulse", 0.115, 0.445, 0.13, 0.22],
+  ["stomp", "veil", "rift", "eclipse", 0.035, 0.525, 0.11, 0.27],
+  ["sprint", "echo", "drum", "roll", -0.09, 0.462, 0.19, 0.35],
+  ["rise", "wheel", "summit", "sky", 0.085, 0.502, 0.18, 0.42],
+];
+function emote(a, f, t, idle, blink, volume, hit, charge, guard, impact, down) {
+  const m = a.face.morphTargetInfluences,
+    i = f.skin;
+  const loop = t * (0.88 + (i % 5) * 0.074) + i * 1.57;
+  const beat = Math.max(0, sin(loop)) ** 4,
+    grin = Math.max(0, -sin(loop)) ** 3;
+  const win = f.win ? T.MathUtils.smoothstep(t - f.victory, 0, 0.45) : 0;
+  const pain = Math.max(down * 0.82, f.stun > 0 ? 0.62 : 0, (1 - impact) ** 2);
+  const shout = clamp(
+    hit * (f.act?.heavy || f.act?.type === "super" ? 1 : 0.55) + 0.22 * charge,
+  );
+  const tension =
+    clamp(
+      0.82 * guard +
+        0.86 * charge +
+        0.66 * hit +
+        (f.hot ? 0.44 : 0) +
+        (idle ? 0.6 * beat : 0.1 * beat),
+    ) *
+    (1 - win);
+  const flinch = sin(pi * clamp(impact * 2.3));
+  m[0] = clamp(Math.max(volume, shout * 0.92, pain * 0.68, 0.39 * win));
+  m[1] = clamp(Math.max(blink, flinch * 0.93, down * 0.9));
+  if (i >= 3) {
+    m[2] = tension * (1 - pain);
+    m[3] = clamp(win + 0.49 * grin * (idle ? 1 : 0.26)) * (1 - pain);
+    m[4] = clamp(
+      flinch * 0.91 + win * 0.4 + shout * 0.5 + (idle ? 0.42 * grin : 0),
+    );
+    m[5] = clamp((idle ? 0.8 * grin : 0.21 * beat) + 0.45 * win) * (1 - pain);
+    m[6] = pain;
+  }
+  a.head.rotation.x += 0.1 * tension - 0.1 * shout - 0.08 * win + 0.05 * grin;
+  a.head.rotation.z +=
+    0.078 * (idle ? grin : 0) + win * 0.09 * sin(t * 6) - 0.084 * flinch;
+  if (idle) a.head.rotation.y += 0.13 * sin(loop) + 0.05 * beat;
+}
+// Wind-up and release use the actual contact frame. q=1 is always impact.
+function phrase(f, u, frame) {
+  const slot = voiceSlot(f),
+    kind = motionBook[f.skin][slot];
+  const q = clamp(u / frame),
+    post = clamp((u - frame) / (1 - frame));
+  const load = sin(pi * q),
+    land = sin(pi * post),
+    a = q * pi * 2;
+  const sweep =
+    T.MathUtils.smoothstep(q, 0.58, 1) *
+    (1 - T.MathUtils.smoothstep(post, 0.05, 0.69));
+  let lean = 0,
+    turn = 0,
+    drop = 0,
+    hop = 0,
+    step = 0,
+    tilt = 0;
+  switch (kind) {
+    case "sight":
+    case "lens":
+      lean = -0.15 * load;
+      turn = 0.31 * load;
+      tilt = 0.16 * load;
+      break;
+    case "draw":
+      turn = 0.36 * load;
+      lean = -0.27 * load;
+      drop = 0.21 * load;
+      break;
+    case "arrow":
+    case "volley":
+      turn = -0.88 * load + 0.38 * sweep;
+      lean = 0.2 * load - 0.25 * sweep;
+      step = 0.16 * sweep;
+      break;
+    case "sprint":
+    case "flash":
+      lean = -0.39 * load;
+      drop = 0.22 * load;
+      step = 0.2 * sweep;
+      turn = 0.31 * sin(a) * load;
+      break;
+    case "wheel":
+    case "cyclone":
+    case "orbit":
+      turn = 0.89 * sin(a) * load;
+      lean = 0.24 * load;
+      hop = 0.29 * load ** 2;
+      break;
+    case "salute":
+    case "bow":
+      lean = -0.36 * load;
+      turn = -0.4 * load;
+      drop = 0.18 * load;
+      break;
+    case "hammer":
+    case "quarry":
+    case "stomp":
+    case "summit":
+      lean = 0.27 * load - 0.34 * sweep;
+      drop = 0.26 * sweep;
+      hop = kind === "summit" ? 0.54 * load ** 2 : 0;
+      break;
+    case "echo":
+    case "wave":
+    case "canon":
+      turn = 0.57 * load * sin(a * 1.5);
+      lean = 0.22 * load * cos(a * 1.5);
+      break;
+    case "phoenix":
+    case "rise":
+    case "sky":
+      drop = 0.24 * load;
+      hop = (kind === "sky" ? 0.83 : 0.45) * sweep;
+      lean = 0.33 * sweep - 0.24 * load;
+      break;
+    case "reactor":
+    case "pulse":
+      turn = -0.57 * load;
+      lean = 0.21 * load;
+      step = 0.11 * sweep;
+      break;
+    case "veil":
+    case "rift":
+    case "eclipse":
+      hop = 0.34 * load;
+      tilt = -0.23 * load;
+      turn = 0.59 * load;
+      break;
+    case "drum":
+    case "roll":
+      drop = 0.14 * load * (1 + cos(3 * a));
+      turn = 0.48 * sin(3 * a) * load;
+      step = 0.1 * sweep;
+      break;
+  }
+  return {
+    kind,
+    q,
+    post,
+    a,
+    load,
+    land,
+    sweep,
+    lean,
+    turn,
+    drop,
+    hop,
+    step,
+    tilt,
+  };
+}
+function flourish(w, s, p, hit, kick) {
+  const { kind, a, load, sweep, land, q } = p;
+  const front = s > 0,
+    wave = sin(a + s * 1.4),
+    reach = front ? 1.27 : 0.24;
+  let x = 0.37,
+    y = 0.79,
+    z = -s * 0.3;
+  switch (kind) {
+    case "sight":
+      x = 0.47;
+      y = 1.11 + s * 0.11;
+      z = -s * 0.14;
+      break;
+    case "lens":
+      x = 0.34 + s * 0.26;
+      y = 0.82 + s * 0.26;
+      z = -s * 0.22;
+      break;
+    case "orbit":
+      x = 0.46 + 0.27 * wave;
+      y = 0.91 + 0.48 * cos(a + s * 1.4);
+      z = -s * 0.35;
+      break;
+    case "flash":
+    case "sprint":
+      x = 0.28 + 0.55 * s * cos(2 * a);
+      y = 0.62 - 0.25 * s * sin(2 * a);
+      break;
+    case "cyclone":
+    case "wheel":
+      x = 0.09 + s * 0.61 * cos(a);
+      y = 0.83 + s * 0.36 * sin(a);
+      z = -s * 0.72 * sin(a);
+      break;
+    case "bow":
+    case "salute":
+      x = front ? 0.37 : -0.22;
+      y = front ? 1.27 : 0.35;
+      z = front ? -0.12 : 0.36;
+      break;
+    case "arrow":
+    case "draw":
+    case "volley":
+      x = front ? 1.15 : -0.19;
+      y = front ? 0.96 : 1.08;
+      z = -s * 0.11;
+      if (kind === "draw") {
+        x = 0.29 + s * 0.22;
+        y = 0.64;
+        z = -s * 0.42;
+      }
+      if (kind === "volley" && !front) x += 0.32 * sin(3 * a);
+      break;
+    case "echo":
+    case "wave":
+    case "canon":
+      x = 0.46 + 0.31 * wave;
+      y = 0.83 + 0.44 * cos(a + s * 1.4);
+      z = -s * (0.38 + 0.2 * sin(a));
+      break;
+    case "quarry":
+    case "hammer":
+    case "summit":
+      x = 0.07 + s * 0.47;
+      y = 1.65;
+      z = -s * 0.33;
+      break;
+    case "stomp":
+      x = -0.19;
+      y = 1.11;
+      z = -s * 0.68;
+      break;
+    case "rise":
+    case "sky":
+    case "phoenix":
+      x = -0.13;
+      y = 0.31 + 0.35 * q;
+      z = -s * 0.56;
+      break;
+    case "reactor":
+    case "pulse":
+      x = 0.56;
+      y = 0.72 + s * 0.15;
+      z = -s * (0.14 + 0.19 * cos(a));
+      break;
+    case "veil":
+    case "rift":
+    case "eclipse":
+      x = 0.08 + s * 0.61;
+      y = 0.78 + 0.68 * q;
+      z = -s * 0.5;
+      break;
+    case "drum":
+    case "roll":
+      x = 0.46 + 0.36 * s * sin(3 * a);
+      y = 0.76 + 0.39 * s * cos(3 * a);
+      z = -s * 0.25;
+      break;
+  }
+  w.lerp(v(x, y, z), load);
+  if (!kick) {
+    switch (kind) {
+      case "arrow":
+      case "volley":
+      case "draw":
+        w.lerp(v(front ? 1.29 : -0.56, front ? 0.97 : 1.07, -s * 0.17), sweep);
+        break;
+      case "hammer":
+      case "summit":
+      case "quarry":
+        w.lerp(v(0.91, 0.02, -s * 0.2), hit);
+        break;
+      case "reactor":
+      case "sight":
+        w.lerp(v(reach, 0.87, -s * 0.17), hit);
+        break;
+      case "pulse":
+      case "lens":
+      case "wave":
+        w.lerp(v(1.22, 0.87 + s * 0.14, -s * 0.12), hit);
+        break;
+      case "eclipse":
+      case "rift":
+        w.lerp(v(0.68, 1.22 - s * 0.44, s * 0.24), hit);
+        break;
+      case "sky":
+      case "phoenix":
+        w.lerp(v(front ? 0.94 : 0.05, front ? 1.53 : 0.24, -s * 0.22), hit);
+        break;
+      case "salute":
+        w.lerp(v(front ? 1.3 : -0.3, front ? 0.84 : 0.39, -s * 0.24), hit);
+        break;
+      case "roll":
+      case "drum":
+      case "canon":
+        w.lerp(
+          v(0.85 + s * 0.43 * sin(a * 4 + 0.9), 0.8 + s * 0.13, -s * 0.16),
+          hit,
+        );
+        break;
+    }
+  }
+  w.y += 0.12 * land * s;
+}
+
 function pose(a, f, t) {
   let { root, body, head, face, limbs, aura } = a;
   let act = f.act?.type,
@@ -785,7 +1143,13 @@ function pose(a, f, t) {
     shin = code === "l",
     guard = f.guard || 0;
   const idle = phase === "menu";
-  const rhythm = t * [4.6, 6.9, 3.7][f.id];
+  const rhythm =
+    t * [4.6, 7, 3.7, 6.3, 4.35, 3.3, 6.7, 4.9, 3.9, 7.4, 5.55][f.skin];
+  const book = motionBook[f.skin],
+    motion = power ? phrase(f, u, frame) : null;
+  const ready =
+    idle && prefs.motion ? Math.max(0, cos(t * 1.25 + f.skin * 2.1)) ** 3 : 0;
+  const live = !idle && !f.win && !down && !f.stun ? 1 - guard : 0;
   a.jacket.rotation.y =
     [0.61, 0.68, 0.47][f.id] +
     0.052 * sin(rhythm) +
@@ -827,26 +1191,26 @@ function pose(a, f, t) {
     (f.win ? 0.035 : 0.46) + 0.065 * breath + 0.21 * hit - 0.23 * wind;
   head.rotation.x = (f.block ? 0.16 : 0.045) + 0.044 * cos(t * 6) - 0.16 * hit;
   head.rotation.z = 0.035 * sin(t * 5) + (f.stun > 0 ? 0.22 : 0);
-  face.geometry = sculpt(
-    f.id,
-    !!(f.hot || f.win || act === "super" || f.act?.skill !== undefined),
-  );
-  const volume = mouthLevel(f.id);
+  if (excitedPoints[f.skin]) {
+    face.geometry = guestMesh(f.skin, !!f.hot);
+    face.material = f.hot ? excitedFaces : extraFaces;
+  }
+  if (f.skin < 3)
+    face.geometry = sculpt(
+      f.id,
+      !!(f.hot || f.win || act === "super" || f.act?.skill !== undefined),
+    );
+  const volume =
+    activeSpeaker === f.skin
+      ? mouthLevel(speaking?.mode === "skill" ? 4 + f.skin : f.id)
+      : 0;
   const blinking = Math.max(
     0,
     1 - Math.abs(((t + f.id * 0.83) % 3.62) - 1.81) * 10,
   );
-  face.morphTargetInfluences[0] = volume;
-  face.morphTargetInfluences[1] = f.stun ? 0.6 : blinking;
+
   head.rotation.x += volume * 0.057;
   head.rotation.z += volume * 0.021 * (f.id === 1 ? -1 : 1);
-  // Each fighter sets up the blow differently before the final acceleration.
-  if (power) {
-    const beat = sin(5 * u * frame * 8) * gathered;
-    head.rotation.x += 0.07 * gathered + 0.027 * beat;
-    body.rotation.z += [0.09, -0.135, 0.145][f.id] * gathered;
-    body.position.y += 0.018 * beat;
-  }
   head.rotation.y *= 0.94;
   // Keep eyes on the opponent, with a brief recoil and return on contact.
   const flinch = sin(pi * impact) * (1 - impact);
@@ -871,21 +1235,20 @@ function pose(a, f, t) {
     );
   }
   drawArt(a.artPlane, f, u);
-  if (f.act?.skill !== undefined || act === "super") {
-    const coil = sin(pi * clamp(u / frame)),
-      recover = sin(pi * clamp((u - frame) / (1 - frame)));
-    const twist = [0.21, 0.37, 0.28][f.id];
-    a.jacket.rotation.y += twist * (coil - recover * 0.56);
-    body.position.y -= coil * (f.id === 2 ? 0.15 : 0.075);
-    head.rotation.z += coil * 0.08 - recover * 0.045;
-    body.position.x += 0.07 * recover - 0.064 * coil;
-    body.rotation.z += coil * 0.076 - 0.06 * recover;
-  }
-  if (f.act?.skill !== undefined) {
-    const kind = 2 * f.id + f.act.skill;
-    body.rotation.z += [0.1, 0.22, -0.39, 0.17, 0.12, -0.13][kind] * hit;
-    body.position.y += [0, 0.17, 0.23, 0.11, 0, 0][kind] * hit;
-    a.jacket.rotation.y += (0.25 * wind - 0.29 * hit) * (f.alt ? 1 : -1);
+  emote(a, f, t, idle, blinking, volume, hit, gathered, guard, impact, down);
+  if (motion) {
+    body.rotation.z += motion.lean - 0.085 * motion.land;
+    body.position.y -= motion.drop;
+    root.position.y += motion.hop;
+    a.shadow.material.opacity /= 1 + motion.hop * 1.7;
+    body.position.x += motion.step - 0.07 * motion.load;
+    a.jacket.rotation.y += motion.turn;
+    head.rotation.z += motion.tilt - motion.lean * 0.44;
+    head.rotation.y -= motion.turn * 0.22;
+  } else if (live) {
+    a.jacket.rotation.y += live * (book[5] - 0.45) * 1.5;
+    body.position.x += live * (book[6] - 0.15) * hit;
+    body.rotation.z += live * book[4] * sin(rhythm);
   }
   // Apply the final rotation around the neck socket, with the same jaw clearance for every build.
   head.position.set(0, 0.886 - 0.026 * guard, 0.012);
@@ -894,7 +1257,7 @@ function pose(a, f, t) {
   );
   const fxTime =
     u < frame ? (0.45 * u) / frame : 0.45 + (0.55 * (u - frame)) / (1 - frame);
-  cast(a.signature, f.id, act === "super" ? fxTime : 0);
+  cast(a.signature, f.id, act === "super" && f.skin < 3 ? fxTime : 0);
   a.fx.visible = act === "super";
   if (a.fx.visible) {
     let id = f.id;
@@ -907,8 +1270,6 @@ function pose(a, f, t) {
       o.rotation.z = angle + (id === 1 ? 1.5 : 0);
       o.scale.x = id === 2 ? 0.44 : 0.26;
     });
-    if (id === 2) body.rotation.z += 0.32 * sin(2 * pi * u);
-    if (id === 1) body.rotation.z -= 0.31 * hit;
   }
   aura.visible = f.hot || act === "super";
   aura.children.forEach((o, i) => {
@@ -934,18 +1295,11 @@ function pose(a, f, t) {
       );
     wrist.x += 0.036 * sin(rhythm + s) + walk * 0.067 * s;
     wrist.y += 0.032 * cos(rhythm + s) + s * 0.024 * walk;
-    if (f.act?.skill !== undefined || act === "super") {
-      const load = sin(pi * clamp(u / frame));
-      wrist.y += load * (0.23 + 0.18 * s);
-      wrist.x -= 0.15 * load;
-      wrist.z -= s * 0.26 * load;
-    }
-    if (power) {
-      const charge = gathered * (1 - hit);
-      if (f.id === 0) wrist.lerp(v(0.48, 0.9 + s * 0.159, -s * 0.167), charge);
-      if (f.id === 1)
-        wrist.lerp(v(0.24 + s * 0.39, 0.69 + s * 0.22, -s * 0.32), charge);
-      if (f.id === 2) wrist.lerp(v(0.11, 1.15, -s * 0.414), charge);
+    wrist.y += book[4] * live;
+    wrist.x += (book[6] - 0.16) * live * s;
+    if (!motion && swing && active) {
+      wrist.y += book[7] * wind * (f.alt ? -0.83 : 0.71);
+      wrist.z += s * book[6] * sin(pi * u);
     }
     if (swing && active) {
       wrist.x -= 0.25 * wind;
@@ -980,24 +1334,39 @@ function pose(a, f, t) {
       wrist.x -= 0.29 * hit;
     }
     if (code === "c" && active) wrist.z += 0.33 * wind;
-    if (act === "super" && f.id === 2) {
-      wrist.y += wind * 0.93 - hit * 0.75;
-      wrist.x += wind * 0.22;
-    }
+    if (motion) flourish(wrist, s, motion, hit, kick);
+    if (idle) wrist.lerp(v(s * 0.27, 0.88 + s * book[4], 0.56), ready);
     if (act === "grab") {
       wrist.y += sin(u * pi) * 0.25;
       wrist.z = s * 0.21;
     }
     if (f.win) {
       const up = T.MathUtils.smoothstep(t - f.victory, 0, 0.4);
-      wrist.lerp(v(0.08 + s * 0.7, 1.53 + 0.115 * sin(t * 10), -s * 0.19), up);
+      const salute = f.skin % 4;
+      const raised =
+        salute === 0 || (salute === 1 && front) || (salute === 2 && !front);
+      wrist.lerp(
+        raised
+          ? v(0.05 + s * 0.57, 1.53 + 0.09 * sin(t * 8), -s * 0.23)
+          : v(
+              0.34,
+              salute === 3 ? 0.83 + s * 0.085 : 0.39,
+              salute === 3 ? s * 0.14 : -s * 0.34,
+            ),
+        up,
+      );
     }
     if (down) wrist.lerp(v(-0.35, 0.63, -s * 0.39), down);
     let elbow = shoulder.clone().lerp(wrist, 0.5);
     elbow.x -= (s === -1 ? 0.135 : 0.04) * (1 - hit);
     elbow.y -= 0.348 * (1 - (swing && active ? hit : 0));
     elbow.z -= s * 0.122;
-    if (idle) elbow.set(s * 0.506 * a.build, 0.29 + 0.024 * breath, 0.125);
+    if (idle)
+      elbow.set(
+        s * 0.506 * a.build,
+        0.29 + 0.024 * breath + 0.16 * ready,
+        0.125 + 0.16 * ready,
+      );
     l.sleeve(shoulder, elbow, wrist);
     const foreRotation = new T.Quaternion().setFromUnitVectors(
       v(0, 1, 0),
@@ -1018,7 +1387,7 @@ function pose(a, f, t) {
 
     let hip = v(s * 0.122, 0, -s * 0.15),
       ankle = v(
-        s * ([0.41, 0.465, 0.49][f.id] + walk * 0.28),
+        s * (book[5] + walk * 0.28),
         -h + 0.12 + Math.max(0, cos(f.stride || 0) * s) * 0.185 * (f.gait || 0),
         -s * 0.216,
       );
@@ -1039,6 +1408,12 @@ function pose(a, f, t) {
     if (kick && front) {
       ankle.y += 0.384 * wind + 0.28 * gathered * (1 - hit);
       ankle.x -= 0.14 * wind;
+      ankle.z += book[7] * sin(pi * u) * (f.act.heavy ? -1 : 1);
+      ankle.y += book[6] * wind;
+      if (motion) {
+        ankle.z += motion.load * motion.turn * 0.53;
+        ankle.y += (motion.kind === "stomp" ? 0.63 : 0.22) * motion.load;
+      }
     }
     if (!down && !f.y && !(kick && front)) {
       ankle.x -= body.position.x;
@@ -1281,8 +1656,8 @@ function burst(x, y, c) {
 function draw(fs, t, dt, cheer) {
   presentation(fs);
   actors.forEach((a, i) => {
-    pose(a, fs[i], t);
-    trace(a, fs[i], t);
+    pose(a, fs[i], fs[i].heldAt ?? t);
+    if (fs[i].heldAt == null) trace(a, fs[i], t);
   });
   officiate(fs, t, dt, cheer);
   if (train) train.position.x = ((t * 4 + 16) % 56) - 28;
@@ -1344,18 +1719,25 @@ function draw(fs, t, dt, cheer) {
     const focusX = T.MathUtils.lerp(
       focus,
       caster.x + 0.37 * caster.dir,
-      closeup * 0.66,
+      closeup * 0.91,
     );
     cam.position.z = T.MathUtils.lerp(
       cam.position.z,
-      Math.max(5.75, 4.6 / cam.aspect),
+      Math.max(4.42, 2.55 / cam.aspect),
       closeup * 0.83,
     );
     cam.position.x += caster.dir * 0.42 * track;
     cam.position.y -= 0.36 * track;
     cam.position.z -= 0.35 * track;
     cam.position.x += focusX - focus;
-    cam.lookAt(focusX, 1.53 + 0.22 * closeup, 0);
+    cam.lookAt(focusX, 1.53 + 0.43 * closeup, 0);
+  }
+  if (caster && prefs.motion) {
+    const u = caster.act.time / caster.act.duration,
+      anticipation = sin(pi * clamp(u / caster.act.frame)) ** 2;
+    const impact = Math.exp(-(((u - caster.act.frame) / 0.054) ** 2));
+    cam.rotateZ(caster.dir * (0.05 * anticipation - 0.022 * impact));
+    cam.translateZ(0.63 * anticipation + 0.21 * impact);
   }
   if (ref.close) {
     const p = ref.close;
@@ -1406,9 +1788,9 @@ function drawArt(rig, f, u) {
     charge = T.MathUtils.smoothstep(q, 0.08, 1),
     fade = 1 - T.MathUtils.smoothstep(release, 0.09, 0.87);
   const kind = 2 * f.id + (a.skill || 0),
-    color = ["#ff4214", "#ff831a", "#00ffa8", "#0cfde4", "#309aff", "#5565ff"][
-      kind
-    ];
+    color =
+      outfit(f.skin)?.[3] ??
+      ["#ff4214", "#ff831a", "#00ffa8", "#0cfde4", "#309aff", "#5565ff"][kind];
   const light = [
     "#ffeb71",
     "#fff6bc",
@@ -1497,7 +1879,183 @@ function drawArt(rig, f, u) {
     ring(8, 8, 42 + spin * 75, 10 + spin * 9, 0, 4, light, spin * 6, 4.8);
     c.restore();
   }
-  if (skill) {
+  if (!finisher && f.skin >= 3) {
+    const slot = voiceSlot(f),
+      n = slot + 1,
+      fire = T.MathUtils.smoothstep(q, 0.68, 1),
+      rise = sin(pi * clamp(q)),
+      spin = clamp(q) * pi + release * 2;
+    const px = 97 + (x - 97) * fire,
+      py = skill ? y : 152 + 23 * fire;
+    c.save();
+    c.globalAlpha = fade * T.MathUtils.smoothstep(q, 0, 0.32);
+    switch (f.skin) {
+      case 3: {
+        // Bowstring and a volley that converges at contact.
+        const pull = 47 * rise;
+        const ox = 112;
+        ring(ox - 39, 183, 53, 81, 0, 5, color, -1.37, 2.74);
+        ray(
+          [
+            [ox - 28, 104],
+            [ox - 32 - pull, 183],
+            [ox - 28, 262],
+          ],
+          2,
+          light,
+        );
+        for (let k = 0; k < (slot === 3 ? 3 : 1); k++) {
+          let dy = [0, -28, 28][k] * (1 - fire),
+            end = 133 + (Math.max(x, 147) - 133) * fire;
+          energy(
+            [
+              [ox - 32 - pull + fire * 52, 183 + dy],
+              [end, 183 + dy],
+            ],
+            3,
+          );
+          ray(
+            [
+              [end - 14, 192 + dy],
+              [end, 183 + dy],
+              [end - 14, 174 + dy],
+            ],
+            4,
+            light,
+          );
+        }
+        break;
+      }
+      case 4: // Expanding sound fronts
+        for (let j = 0; j < 3 + n; j++) {
+          let r = ((spin * 0.6 + j / (3 + n)) % 1) * (0.41 + 0.59 * charge);
+          ring(
+            65 + 150 * r,
+            py,
+            9 + 31 * r,
+            20 + 82 * r,
+            -0.12,
+            5 - 3 * r,
+            j % 2 ? light : color,
+            -1.41,
+            2.82,
+          );
+        }
+        break;
+      case 5: // Fractured ground
+        for (let j = -3; j <= 3; j++) {
+          const at = px + j * 39,
+            h = (25 + 72 * fire) * (1 - 0.15 * Math.abs(j));
+          ray(
+            [
+              [at - 18, 6],
+              [at + 7, h],
+              [at + 12, 7],
+            ],
+            5,
+            j % 2 ? color : light,
+          );
+          ray(
+            [
+              [at, 6],
+              [at + 22, -8],
+              [at + 35, -3],
+              [at + 55, -22],
+            ],
+            3,
+            color,
+          );
+        }
+        break;
+      case 6: // Spinning fire blades
+        for (let k = 0; k < n + 2; k++) {
+          const th = spin * 2 + (k * 2 * pi) / (n + 2),
+            r = 44 + 42 * charge;
+          ring(px, py, r, r, 0, 7, color, th, 0.81);
+          ray(
+            [
+              [px + r * cos(th), py + r * sin(th)],
+              [px + 1.39 * r * cos(th + 0.36), py + 1.39 * r * sin(th + 0.36)],
+            ],
+            4,
+            light,
+          );
+        }
+        break;
+      case 7: // Power core
+        glow(90, py, 42 + 46 * charge);
+        for (let k = 0; k < 3; k++)
+          ring(
+            90,
+            py,
+            32 + k * 9,
+            32 + k * 9,
+            0,
+            4,
+            light,
+            spin * 2 + k * 2,
+            4,
+          );
+        if (fire > 0)
+          energy(
+            [
+              [90, py],
+              [px, py],
+            ],
+            (5 + n) * fire,
+          );
+        break;
+      case 8: // Eclipse and orbiting shards
+        c.fillStyle = "#09191d99";
+        c.beginPath();
+        c.arc(px, py, 39 * charge, 0, 2 * pi);
+        c.fill();
+        for (let j = 0; j < n + 1; j++)
+          ring(
+            px,
+            py,
+            44 * charge + 19,
+            40 * charge + 4,
+            spin + (j * pi) / (n + 1),
+            3,
+            j % 2 ? color : light,
+          );
+        glow(px + 42 * cos(spin), py + 42 * sin(spin), 25);
+        break;
+      case 9: // Bass waveform
+        for (let k = 0; k < 18; k++) {
+          const h =
+            7 + Math.abs(sin(k * 0.75 + spin * 4)) * charge * (30 + n * 9);
+          ray(
+            [
+              [58 + k * 9, py - h],
+              [58 + k * 9, py + h],
+            ],
+            5,
+            k % 3 ? color : light,
+          );
+        }
+        break;
+      case 10: // Updraft
+        for (let j = 0; j < 4 + n; j++) {
+          let h = (j * 35 + spin * 63) % 234;
+          ring(
+            px - 12,
+            33 + h,
+            28 + h * 0.22,
+            8 + h * 0.046,
+            0.19,
+            4,
+            j % 2 ? light : color,
+            spin + j,
+            4.35,
+          );
+        }
+        break;
+    }
+    c.restore();
+  }
+  if (skill && f.skin < 3) {
     const mx = 45 + charge * 65,
       my = kind === 4 ? 28 : kind === 1 ? 100 + charge * 110 : y;
     glow(mx, my, charge * 68);
@@ -1638,6 +2196,30 @@ function drawArt(rig, f, u) {
     }
   }
   c.restore();
+  if (a.type === "super" && fade > 0 && charge > 0) {
+    c.save();
+    c.translate(x, y);
+    c.globalCompositeOperation = "lighter";
+    const n = 5 + f.skin + (f.hot ? 4 : 0),
+      radius = 32 + charge * 37 + release * 155;
+    c.rotate((f.skin % 2 ? -1 : 1) * u * (f.hot ? 11 : 5));
+    c.globalAlpha = charge * fade * 0.86;
+    for (let i = 0; i < n; i++) {
+      c.rotate((2 * Math.PI) / n);
+      c.strokeStyle = i % 2 ? color : light;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(0, 0, radius, 0, 4 / n);
+      c.stroke();
+      c.fillStyle = color;
+      c.beginPath();
+      c.moveTo(radius + 4, -4);
+      c.lineTo(radius + 10 + charge * 18 + release * 65, 0);
+      c.lineTo(radius + 4, 4);
+      c.fill();
+    }
+    c.restore();
+  }
   texture.needsUpdate = true;
 }
 // Atlas columns 4 and 8 provide the referee's calm and cheering expressions.

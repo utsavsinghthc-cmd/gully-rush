@@ -1,8 +1,52 @@
 const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)];
-const names = ["AP", "Vermosh", "Chustav"],
-  special = ["Lens Breaker", "Bijli Dash", "Nawabi Slam"],
+const names = ["Nayan", "Tejas", "Nawab"],
+  special = ["Teesri Nazar", "Bijli Vaar", "Shahi Daawat"],
   style = ["Counter", "Speed", "Power"];
+const stages = [
+  "Patang Heights",
+  "Metro 09",
+  "Him Peak",
+  "Ember Fort",
+  "Jade Falls",
+  "Orbit 7",
+];
+// Outfit, guard family, impact colour, signature, build, ultimate range, dash.
+const roster = [
+  ["Lakshya", 1, "#114869", "#25edff", "Arjun Baan", 0.965, 2.15, 1.86],
+  ["Zafar", 0, "#4d2873", "#c09cff", "Goonj", 1, 3.42, 0.27],
+  ["Bhairav", 2, "#592634", "#ffb831", "Bhukamp", 1.19, 2.24, 0.54],
+  ["Veer", 1, "#831c30", "#ff6440", "Agni Chakra", 1.02, 2.63, 1.26],
+  ["Lohit", 0, "#8e1724", "#76efff", "Vajra Kiran", 1.11, 3.62, 0.19],
+  ["Kaal", 2, "#104731", "#5dff89", "Kaal Chakra", 1.125, 1.95, 1.09],
+  ["Raag", 1, "#352c42", "#c1f546", "Dhol Dhamaka", 0.99, 2.44, 1.52],
+  ["Gagan", 2, "#98552d", "#ffcd65", "Aasmaan", 1.16, 2.38, 0.67],
+];
+const outfit = (i) => roster[i - 3],
+  rig = (i) => outfit(i)?.[1] ?? i;
+for (const [name, id, , , ultimate] of roster) {
+  names.push(name);
+  style.push(style[id]);
+  special.push(ultimate);
+}
+const fierce = [
+  "Drishti Jaal",
+  "Mahatoofan",
+  "Shahi Badla",
+  "Achook Baan",
+  "Mehfil Garaj",
+  "Parvat Tod",
+  "Jwala Mukhi",
+  "Vajra Visphot",
+  "Mahakaal",
+  "Naad Visphot",
+  "Megh Prahar",
+];
+const ultimate = (f) => (f.hot ? fierce : special)[f.skin];
+const voiceSlot = (f) => f.act.skill ?? (f.hot ? 3 : 2);
+const verdictSlot = (i) => voiceBank[3].length - names.length + i;
+const validPick = (i) => Number.isInteger(i) && i >= 0 && i < names.length;
+const validMap = (i) => Number.isInteger(i) && i >= 0 && i < stages.length;
 const ids = [0, 1],
   keys = new Set(),
   queues = [[], []],
@@ -45,6 +89,19 @@ let slot = 0,
   beat = 0,
   won;
 function tile(i, hot = false) {
+  if (i >= 3)
+    return (
+      (hot && excitedPoints[i]
+        ? "background-image:var(--excitedFaces);background-color:"
+        : "background-image:var(--guestFaces);background-color:") +
+      outfit(i)[2] +
+      ";background-position:" +
+      (((i - 3) % 4) * 100) / 3 +
+      "% " +
+      (i >= 7 ? 100 : 0) +
+      "%;" +
+      (hot ? "filter:brightness(1.24) saturate(1.45)" : "")
+    );
   return "background-position:" + (i * 100) / 3 + "% " + (hot ? 100 : 0) + "%";
 }
 function choose(id) {
@@ -87,6 +144,14 @@ function menu() {
     })
     .join("");
   all(".card").forEach((o, i) => (o.onclick = () => choose(i)));
+  const wild = document.createElement("button");
+  wild.className = "wild";
+  wild.innerHTML = "<b>?</b>Random";
+  wild.onclick = () => {
+    const pool = names.map((_, i) => i).filter((i) => !ids.includes(i));
+    choose(pool[Math.floor(Math.random() * pool.length)]);
+  };
+  $("#cards").append(wild);
   $("#levels").hidden = local;
   all("#levels button").forEach((o, i) => {
     o.classList.toggle("active", i === level);
@@ -95,6 +160,9 @@ function menu() {
       menu();
     };
   });
+  $("#maps").innerHTML = stages
+    .map((n) => "<button>" + n + "</button>")
+    .join("");
   all("#maps button").forEach((o, i) => {
     o.classList.toggle("active", i === map);
     o.onclick = () => {
@@ -132,6 +200,7 @@ function tone(f, d = 0.09, type = "sine", end = f * 0.58, vol = 0.07) {
   o.stop(now + d);
 }
 // The MP3 bank travels with the game. No speech engine, voice packs or requests.
+let activeSpeaker = -1;
 const decoded = new Map();
 let voiceGate = 0,
   hitCount = 0,
@@ -199,15 +268,15 @@ function speechTrack(buffer) {
 }
 let warmed = false;
 function warmCast() {
-  if (warmed || !prefs.voice || mute) return;
+  if (warmed === ids.join() || !prefs.voice || mute) return;
   initAudio();
   if (!ctx) return;
-  warmed = true;
+  warmed = ids.join();
   const queue = [
     voiceBank[3][3],
-    ...ids.flatMap((i) => voiceBank[i].slice(0, 7)),
-    ...voiceBank[3].slice(0, 3),
-    ...voiceBank.find((_, id) => id < 3 && !ids.includes(id)).slice(0, 7),
+    ...ids.flatMap((i) => voiceBank[rig(i)].slice(0, 7)),
+    ...ids.flatMap((i) => [...voiceBank[i + 4], voiceBank[3][verdictSlot(i)]]),
+    ...voiceBank.slice(0, 3).flatMap((bank) => bank.slice(0, 7)),
   ];
   async function worker() {
     while (queue.length) {
@@ -268,7 +337,7 @@ async function playClip(id, index, mode, offset = 0) {
     if (current !== serial) return false;
     if (mode === "skill") {
       const active = powerAction(fs);
-      if (!active || active.id !== id || phase !== "fight") return false;
+      if (!active || active.skin + 4 !== id || phase !== "fight") return false;
       offset = Math.max(offset, (5 * active.act.time) / active.act.duration);
     }
     const node = ctx.createBufferSource(),
@@ -307,7 +376,7 @@ async function playClip(id, index, mode, offset = 0) {
     }
   }
 }
-function sayHindi(index, id, mode, offset = 0) {
+function sayHindi(index, id, mode, offset = 0, who = id) {
   const now = clockMs();
   if (mode === "hit" && now < voiceGate) return false;
   const clip = voiceBank[id][index];
@@ -317,12 +386,16 @@ function sayHindi(index, id, mode, offset = 0) {
   );
   voiceGate = now + ms;
   const note = $("#dialogue");
+  activeSpeaker = who;
   captionOff = 0;
   note.hidden = mode === "winner" || mode === "intro";
-  note.textContent = (names[id] || "Sheru Bhai") + "  •  " + clip.caption;
+  note.textContent =
+    (id === 3 ? "Sheru Bhai" : names[who]) + "  •  " + clip.caption;
   note.style.setProperty(
     "--ink",
-    ["#ff866c", "#62ffc4", "#76caff", "#ffdc49"][id],
+    ["#ff866c", "#62ffc4", "#76caff", "#ffdc49"][id] ??
+      outfit(who)?.[3] ??
+      "#ffe779",
   );
   captionOff = now + ms;
   playClip(id, index, mode, offset);
@@ -341,7 +414,7 @@ function resetPresentation() {
 function contactVoice(attacker, defender) {
   const hurt = hitCount % 2 === 1,
     id = hurt ? defender : attacker;
-  if (sayHindi(3 + (hitCount % 4), id, "hit")) hitCount++;
+  if (sayHindi(3 + (hitCount % 4), rig(id), "hit", 0, id)) hitCount++;
 }
 function powerAction(pair) {
   return pair.find(
@@ -350,7 +423,7 @@ function powerAction(pair) {
 }
 function powerScale(f) {
   if (!f) return 1;
-  // Both sides share this clock, preserving guard windows, range and cancels.
+  // Advance only the performer over the five-second clip.
   return f.act.duration / 5;
 }
 function presentation(pair) {
@@ -358,22 +431,24 @@ function presentation(pair) {
   const card = $("#powerCard");
   if (caster) {
     const a = caster.act,
-      slot = a.skill ?? 2,
+      slot = voiceSlot(caster),
       id = caster.id;
     const token = [caster.i, a.began, slot].join("-");
     if (card.dataset.move !== token) {
       card.dataset.move = token;
-      card.querySelector("i").style.cssText = tile(id, true);
+      card.querySelector("i").style.cssText = tile(caster.skin, caster.hot);
       card.querySelector("small").textContent =
-        names[id] + "  /  " + (slot === 2 ? "ULTIMATE" : "SPECIAL");
+        names[caster.skin] +
+        "  /  " +
+        (slot === 3 ? "EXCITED" : slot === 2 ? "ULTIMATE" : "SPECIAL");
       card.querySelector("b").textContent =
-        slot === 2 ? special[id] : arts[id][slot][0];
+        slot >= 2 ? ultimate(caster) : arts[caster.skin][slot][0];
       card.style.setProperty("--glow", ["#ff573b", "#18f7ac", "#4ba2ff"][id]);
       card.classList.toggle("rightSide", !!caster.i);
       // Join an already-running move at the correct clip position, including guest frames.
       const offset = (5 * a.time) / a.duration;
-      if (offset < voiceBank[id][slot].seconds)
-        sayHindi(slot, id, "skill", offset);
+      if (offset < voiceBank[4 + caster.skin][slot].seconds)
+        sayHindi(slot, 4 + caster.skin, "skill", offset, caster.skin);
       tone([185, 330, 110][id], 0.37, "triangle", 660, 0.045);
     }
     card.hidden = a.time / a.duration > 0.8;
@@ -396,7 +471,7 @@ function presentation(pair) {
       document.body.classList.add("verdict");
       banner.hidden = false;
       banner.querySelector("b").textContent = names[winner] + " JEET GAYE!";
-      sayHindi(winner, 3, "winner");
+      sayHindi(verdictSlot(winner), 3, "winner");
       tone(634, 0.29, "triangle", 905, 0.055);
     }
   }
@@ -492,6 +567,21 @@ function pause() {
     "<h2>Time out</h2><p>Hold back to guard. Get close and grab to break a block. Use your super when the blue meter fills.</p>",
     [
       ["Resume", resumeGame],
+      ...(training && phase === "fight" && !fs[0].act
+        ? [
+            [
+              fs[0].hot ? "Try Normal" : "Try Excited",
+              () => {
+                fs[0].hot = !fs[0].hot;
+                document.querySelector(".bar .face").style.cssText = tile(
+                  fs[0].skin,
+                  fs[0].hot,
+                );
+                resumeGame();
+              },
+            ],
+          ]
+        : []),
       [
         "Moves",
         () =>
@@ -569,8 +659,9 @@ function nextRound() {
   if (round === 1 && !training) sayHindi(3, 3, "intro");
   ai = { wait: 0, move: 0, low: false };
   notice = 0;
-  fs = ids.map((id, i) => ({
-    id,
+  fs = ids.map((skin, i) => ({
+    skin,
+    id: rig(skin),
     i,
     x: i ? 2 : -2,
     y: 0,
@@ -589,9 +680,9 @@ function nextRound() {
     let f = fs[i];
     o.innerHTML =
       '<i class="face" style="' +
-      tile(f.id, f.hot) +
+      tile(f.skin, f.hot) +
       '"></i><div><b>' +
-      names[f.id] +
+      names[f.skin] +
       " " +
       (score[i] ? "● ○" : "○ ○") +
       "</b><small>" +
@@ -630,7 +721,7 @@ function updateBars() {
     const f = fs[i],
       bars = o.querySelectorAll(".track div");
     const rank = score[i] === 2 ? "● ●" : score[i] ? "● ○" : "○ ○";
-    const title = names[f.id] + " " + rank;
+    const title = names[f.skin] + " " + rank;
     if (o.querySelector("b").textContent !== title)
       o.querySelector("b").textContent = title;
     bars[0].style.width = f.hp + "%";
@@ -638,7 +729,7 @@ function updateBars() {
     bars[1].style.width = f.energy + "%";
     bars[1].style.background = f.energy >= 100 ? "#fff" : "#4eeaff";
     o.querySelector("small").textContent =
-      (f.hot ? "EXCITED" : "NORMAL") +
+      (f.heldAt != null ? "FROZEN" : f.hot ? "EXCITED" : "NORMAL") +
       (f.energy >= 100 ? " · SUPER!" : f.energy >= 40 ? " · SPECIAL" : "") +
       " · " +
       f.energy;
@@ -674,7 +765,7 @@ function input(k, remote = false) {
   keys.add(k);
   if (phase !== "fight" || paused) return;
   controls.forEach((c, i) => {
-    if (i && !local) return;
+    if ((i && !local) || fs[i].heldAt != null) return;
     let j = c.indexOf(k);
     if (j === 2 && fs[i].y === 0 && !fs[i].stun && !fs[i].act) fs[i].vy = 6.7;
     if (j >= 4) {
@@ -726,10 +817,12 @@ addEventListener("keydown", (e) => {
       e.preventDefault();
       slot = +["ArrowDown", "ArrowUp"].includes(e.key);
       choose(
-        (ids[slot] + (["ArrowLeft", "ArrowUp"].includes(e.key) ? 2 : 1)) % 3,
+        (ids[slot] +
+          (["ArrowLeft", "ArrowUp"].includes(e.key) ? names.length - 1 : 1)) %
+          names.length,
       );
     } else if (e.key.toLowerCase() === "t") {
-      map = 1 - map;
+      map = (map + 1) % stages.length;
       menu();
     } else if (["1", "2", "3"].includes(e.key)) {
       level = +e.key - 1;
@@ -832,7 +925,7 @@ function attack(f, type, forward) {
   if (type === "kick" && f.low) type = "sweep";
   if (type === "super") {
     f.energy = 0;
-    show(special[f.id] + "!", 1);
+    show(ultimate(f) + "!", 1);
     tone(140, 0.4, "triangle", 900);
   }
   let [duration, reach, damage, frame] = moves[type];
@@ -848,11 +941,15 @@ function attack(f, type, forward) {
     frame = 0.415;
   }
   if (type === "super") {
-    // AP has the longest reach, Vermosh the quickest dash, Chustav the heaviest hit.
-    frame = voiceImpact(f.id, 2);
-    reach = [3.14, 2.35, 2.04][f.id];
+    // Nayan has the longest reach, Tejas the quickest dash, Nawab the heaviest hit.
+    frame = voiceImpact(4 + f.skin, f.hot ? 3 : 2);
+    reach = outfit(f.skin)?.[6] ?? [3.14, 2.35, 2.04][f.id];
     duration = [0.9, 0.68, 1.03][f.id];
     damage = [25, 26, 31][f.id];
+    if (f.hot)
+      reach += [
+        0.42, 0.17, 0.29, 0.54, 0.36, 0.19, 0.31, 0.4, 0.57, 0.21, 0.46,
+      ][f.skin];
   }
   let chain = tm - f.last < 0.84 ? f.chain : "";
   f.chain = (
@@ -871,7 +968,12 @@ function attack(f, type, forward) {
     damage: damage + (combo ? 4 : 0),
     frame,
     combo,
-    dash: type === "super" ? [0.48, 1.6, 0.76][f.id] : forward ? 0.34 : 0,
+    dash:
+      type === "super"
+        ? (outfit(f.skin)?.[7] ?? [0.48, 1.6, 0.76][f.id])
+        : forward
+          ? 0.34
+          : 0,
   };
   tone(110, 0.09, "triangle", 270);
 }
@@ -1002,7 +1104,7 @@ function resolve(f, g) {
   stats.damage += damage;
   stats.best = Math.max(stats.best, f.streak);
   if (f.streak >= 2 || training) combo(f.i, f.streak, f.comboDamage);
-  if (!skill && !sup) contactVoice(f.id, g.id);
+  if (!skill && !sup) contactVoice(f.skin, g.skin);
   impactSound(sup || a.heavy || grab);
   if (training && g.hp === 0) {
     g.hp = 100;
@@ -1047,7 +1149,10 @@ function resolve(f, g) {
   }
   g.x = clamp(g.x, -5, 5);
   g.push = Math.abs(g.x - before);
-  if (sup) g.vy = 3.4;
+  if (sup)
+    g.vy =
+      [3.8, 3, 2.6, 3.3, 3.6, 4.5, 3.7, 3.2, 4.1, 3.5, 4.8][f.skin] +
+      (f.hot ? 0.75 : 0);
   burst(
     g.x - f.dir * 0.28,
     sweep || a.code === "l" ? 0.5 : (a.code === "h" ? 2.17 : 1.69) + g.y,
@@ -1092,13 +1197,60 @@ function end() {
   saveRecord();
   clearCombo();
   bark();
-  if ($("#decision").hidden) sayHindi(ids[won], 3, "winner");
+  if ($("#decision").hidden) sayHindi(verdictSlot(ids[won]), 3, "winner");
   $("#decision").hidden = true;
   document.body.classList.remove("verdict");
   modal(winnerCard(), [
     ...(net.role ? [["Rematch", rematchRequest]] : [["Rematch", start]]),
     ["Fighter select", home],
   ]);
+}
+// Hit points register at contact. Defer knockback, reaction and KO until the
+// final frame, so even an airborne opponent stays exactly where they were.
+function cinematicStep(actor) {
+  const target = fs[1 - actor.i];
+  if (target.heldAt == null) {
+    target.heldAt = tm;
+    target.buffer.length = 0;
+  }
+  actor.x = actor.i
+    ? clamp(actor.x, target.x + 0.9, 5)
+    : clamp(actor.x, -5, target.x - 0.9);
+  if (
+    !actor.act.done &&
+    actor.act.time >= actor.act.duration * actor.act.frame
+  ) {
+    const result = { ...target };
+    resolve(actor, result);
+    if (
+      result.hp !== target.hp ||
+      result.stun !== target.stun ||
+      result.impact !== target.impact
+    ) {
+      target.hp = result.hp;
+      target.energy = result.energy;
+      target.releaseHit = {
+        x: result.x,
+        vy: result.vy,
+        push: result.push,
+        down: result.down,
+        stun: result.stun,
+      };
+    }
+  }
+}
+function unlockOpponent(f) {
+  if (f.heldAt == null) return;
+  if (f.releaseHit) {
+    Object.assign(f, f.releaseHit, {
+      act: null,
+      impact: tm,
+      chain: "",
+      streak: 0,
+    });
+    delete f.releaseHit;
+  } else if (f.impact != null) f.impact += tm - f.heldAt;
+  delete f.heldAt;
 }
 function tick(dt) {
   const elapsed = dt;
@@ -1128,11 +1280,33 @@ function tick(dt) {
       bark();
     }
   } else if (phase === "fight") {
-    if (!training) clock = Math.max(0, clock - dt);
-    else fs[0].energy = 100;
+    if (training) fs[0].energy = 100;
     let [a, b] = fs;
-    step(a, b, dt, elapsed);
-    step(b, a, dt, elapsed);
+    const owner = powerAction(fs);
+    if (owner) {
+      const other = fs[1 - owner.i];
+      step(owner, other, dt, elapsed);
+      if (powerAction(fs)) {
+        cinematicStep(owner);
+        return;
+      }
+      unlockOpponent(other);
+    } else {
+      // Alternate priority if both players request a special in one tick.
+      const first = round % 2 ? a : b,
+        second = first === a ? b : a;
+      step(first, second, dt, elapsed);
+      if (powerAction(fs)) {
+        cinematicStep(first);
+        return;
+      }
+      step(second, first, dt, elapsed);
+      if (powerAction(fs)) {
+        cinematicStep(second);
+        return;
+      }
+      if (!training) clock = Math.max(0, clock - dt);
+    }
     a.x = clamp(a.x, -5, 4.1);
     b.x = clamp(b.x, -4.1, 5);
     if (b.x - a.x < 0.9) {
@@ -1140,7 +1314,9 @@ function tick(dt) {
       a.x = mid - 0.45;
       b.x = mid + 0.45;
     }
-    if (round % 2) {
+    if (owner) {
+      /* Resume the opponent on the next tick. */
+    } else if (round % 2) {
       resolve(a, b);
       resolve(b, a);
     } else {
@@ -1189,8 +1365,8 @@ function loop(now) {
     performer &&
     speaking?.mode === "skill" &&
     speaking.node &&
-    speaking.id === performer.id &&
-    speaking.index === (performer.act.skill ?? 2) &&
+    speaking.id === 4 + performer.skin &&
+    speaking.index === voiceSlot(performer) &&
     ctx.state === "running" &&
     !performer.act.done
   ) {

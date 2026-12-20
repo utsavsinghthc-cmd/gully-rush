@@ -26,15 +26,15 @@ const softMap = canvasMap(128, 128, (c) => {
 });
 const quad = new T.PlaneGeometry();
 function court(n) {
-  const neon = n ? "#60ecff" : "#ffcb74",
+  const neon = glowColors[n],
     ink = n ? "#202443" : "#503046";
   const tex = (surfaces[n] ??= canvasMap(2048, 1024, (c) => {
     c.translate(1024, 512);
     let grad = c.createLinearGradient(0, -512, 0, 512);
     [
       ink,
-      n ? "#393b6a" : "#865361",
-      n ? "#3a4266" : "#a5685e",
+      ["#865361", "#393b6a", "#376283", "#94422a", "#245547", "#462471"][n],
+      ["#a5685e", "#3a4266", "#54758a", "#955131", "#386652", "#492f63"][n],
       ink,
       "#11112b",
     ].forEach((color, i) => grad.addColorStop(i / 4, color));
@@ -131,6 +131,28 @@ function court(n) {
 }
 function cityFrame() {
   const tex = scene.background;
+  if (map >= 2) {
+    const w = Math.min(0.952, cam.aspect * 0.91),
+      h = w / cam.aspect;
+    tex.repeat.set(w / 2, h / 2);
+    tex.offset.set(
+      (map % 2) * 0.5 +
+        (1 - w) / 4 +
+        clamp(cam.position.x * 0.002, -0.011, 0.011),
+      (map < 4 ? 0.5 : 0) + 0.498 - h / 2,
+    );
+    tex.updateMatrix();
+    if (motes && prefs.motion) {
+      let pos = motes.geometry.attributes.position,
+        time = performance.now() * 0.00036;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setY(i, (((i * 0.67 + (map === 2 ? -1 : 1) * time) % 5) + 5) % 5);
+        pos.setX(i, sin(i * 45) * 9 + 0.25 * sin(i + time * 2));
+      }
+      pos.needsUpdate = true;
+    }
+    return;
+  }
   const w = Math.min(0.946, cam.aspect * 0.579),
     h = (w * 2) / cam.aspect;
   tex.repeat.set(w, h * 0.5);
@@ -142,12 +164,19 @@ function cityFrame() {
   tex.updateMatrix();
 }
 function installSet(n, p) {
+  scene.background = n < 2 ? mainSky : secondSky;
+  motes = null;
   court(n);
   const rim = scene.children.filter((o) => o.isDirectionalLight);
   rim[0].color.set(n ? 0xe7ebff : 0xffebda);
   rim[1].color.set(n ? 0x47caff : 0xffbc72);
   rim[1].position.set(n ? -4 : 4, 2, -4);
   rim[1].intensity = n ? 4 : 3.2;
+  if (n >= 2) {
+    rim[1].color.set(glowColors[n]);
+    scenery(n, p);
+    return;
+  }
   const amber = "!#ffe690",
     ice = "!#53dfff",
     pink = "!#fd439d",
@@ -274,4 +303,343 @@ function installSet(n, p) {
           rect(p, steel, s * j, k * 0.69, -4.48, 0.55, 0.08, 0.07);
       }
   }
+}
+const mainSky = scene.background;
+let secondSky, extraFaces, excitedFaces;
+const excitedPoints = {
+  3: [0.407, 0.655, 0.107, 0.11],
+  7: [0.47, 0.718, 0, 0.123],
+  10: [0.42, 0.74, -0.016, 0.13],
+  9: [0.535, 0.754, -0.04, 0.128],
+};
+function atlas(url) {
+  return new Promise((resolve, reject) => {
+    const t = new T.TextureLoader().load(url, resolve, undefined, reject);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4;
+  });
+}
+const expansionReady = Promise.all([
+  atlas(stageURL),
+  castTexture(),
+  castTexture(true),
+]).then(([sky, heads, hotHeads]) => {
+  secondSky = sky;
+  extraFaces = portraitMat.clone();
+  extraFaces.map = extraFaces.emissiveMap = heads;
+  extraFaces.alphaTest = 0.57;
+  extraFaces.vertexColors = false;
+  excitedFaces = extraFaces.clone();
+  excitedFaces.map = excitedFaces.emissiveMap = hotHeads;
+});
+const guestMeshes = new Map();
+function guestMesh(index, excited = false) {
+  const key = excited ? index + 20 : index;
+  if (guestMeshes.has(key)) return guestMeshes.get(key);
+  const k = index - 3,
+    geo = new T.PlaneGeometry(1, 1, 42, 48),
+    pos = geo.attributes.position,
+    uv = geo.attributes.uv;
+  // Eyelids, brows and lip corners calibrated per portrait, in tile coordinates.
+  const jaw = [],
+    blink = [],
+    focus = [],
+    grin = [],
+    surprise = [],
+    sneer = [],
+    wince = [];
+  let eye = [0.51, 0.515, 0.433, 0.53, 0.54, 0.49, 0.52, 0.5][k],
+    lip = [0.76, 0.77, 0.68, 0.77, 0.804, 0.68, 0.79, 0.78][k],
+    mid = [0, 0.005, 0.01, 0.005, -0.01, 0, -0.008, -0.036][k],
+    span = [0.137, 0.13, 0.14, 0.12, 0.13, 0.077, 0.115, 0.12][k];
+  if (excited) [eye, lip, mid, span] = excitedPoints[index];
+  for (let j = 0; j < pos.count; j++) {
+    const x = uv.getX(j),
+      y = 1 - uv.getY(j),
+      a = x - 0.5;
+    const bulge = Math.sqrt(
+      Math.max(0, 1 - (2.38 * a) ** 2 - ((y - 0.49) * 1.9) ** 2),
+    );
+    const nose =
+      0.067 * Math.exp(-((a / 0.092) ** 2 + ((y - eye - 0.112) / 0.103) ** 2));
+    pos.setXYZ(j, a * 1.295, (0.502 - y) * 1.37, 0.07 + 0.357 * bulge + nose);
+    uv.setXY(
+      j,
+      ((k % 4) + 0.007 + x * 0.986) / 4,
+      1 - (Math.floor(k / 4) + 0.011 + y * 0.978) / 2,
+    );
+    const dx = a - mid,
+      r = Math.abs(dx),
+      side = Math.sign(dx);
+    const mask = (cx, cy, w, h) =>
+      Math.exp(-(((r - cx) / w) ** 2 + ((y - cy) / h) ** 2));
+    const lids = mask(span, eye, 0.105, 0.059),
+      brow = mask(span, eye - 0.064, 0.122, 0.061),
+      inner = mask(0.066, eye - 0.073, 0.088, 0.072),
+      corner = mask(0.105, lip, 0.072, 0.067),
+      chin = mask(0, lip + 0.055, 0.17, 0.109),
+      open = mask(0, lip, 0.105, 0.058);
+    const rigid = k === 5 ? 0 : 1;
+    jaw.push(
+      0,
+      -rigid * (0.054 * chin + 0.19 * (y - lip) * open),
+      0.022 * chin * rigid,
+    );
+    blink.push(0, (y - eye) * 1.32 * lids, 0);
+    focus.push(
+      -side * 0.009 * inner,
+      0.014 * brow - 0.052 * inner + 0.48 * (y - eye) * lids,
+      0.015 * inner,
+    );
+    grin.push(
+      0.025 * side * corner * rigid,
+      0.054 * corner * rigid + 0.008 * lids,
+      0.018 * corner * rigid,
+    );
+    surprise.push(0, 0.043 * brow - 0.45 * (y - eye) * lids, 0.009 * lids);
+    sneer.push(
+      0.012 * side * corner * rigid,
+      dx > 0 ? 0.048 * corner * rigid : 0.036 * brow,
+      0,
+    );
+    wince.push(
+      -side * 0.017 * corner * rigid,
+      -0.036 * corner * rigid + 0.027 * inner,
+      0.01 * brow,
+    );
+  }
+  geo.morphTargetsRelative = true;
+  geo.morphAttributes.position = [
+    jaw,
+    blink,
+    focus,
+    grin,
+    surprise,
+    sneer,
+    wince,
+  ].map((arr) => new T.Float32BufferAttribute(arr, 3));
+  geo.computeVertexNormals();
+  guestMeshes.set(key, geo);
+  return geo;
+}
+const glowColors = [
+  "#ffcb74",
+  "#60ecff",
+  "#9ff6ff",
+  "#ffbc52",
+  "#a7ffba",
+  "#e68dff",
+];
+let motes;
+function scenery(n, p) {
+  const light = "!" + glowColors[n],
+    dark = ["#285269", "#703224", "#133f32", "#302250"][n - 2];
+  rect(p, dark, 0, 0.115, -4.15, 28, 0.24, 0.6);
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 3; j++) {
+      const x = side * (5.75 + j * 2.45),
+        z = -4.2;
+      if (n === 2) {
+        stick(p, black, [x, 0, z], [x, 4, z], 0.036);
+        for (let l = 0; l < 8; l++) {
+          const h = 3.65 - 0.4 * sin((pi * l) / 8);
+          rect(
+            p,
+            ["#ca3451", "#f3ca52", "#067387", "#2657aa"][l % 4],
+            x + side * l * 0.3,
+            h,
+            z,
+            0.274,
+            0.38,
+            0.027,
+          ).rotation.z = 0.14 * sin(l);
+        }
+      } else if (n === 3) {
+        for (let l = 0; l < 5; l++)
+          rect(p, dark, x, 0.22 * l + 0.2, z, 0.7 - l * 0.074, 0.21, 0.58);
+        shape(p, taper, black, x, 1.34, z, 0.41, 0.36, 0.41);
+        for (let l = -2; l <= 2; l++)
+          ball(
+            p,
+            l % 2 ? light : "!#ff7622",
+            x + l * 0.089,
+            1.65,
+            z,
+            0.08,
+            0.37 - 0.079 * Math.abs(l),
+            0.075,
+          );
+      } else if (n === 4) {
+        for (let l = 0; l < 6; l++)
+          rect(p, dark, x, 0.3 + l * 0.48, z, 0.78, 0.46, 0.74).rotation.y =
+            0.09 * l;
+        for (let l = 0; l < 9; l++)
+          ball(
+            p,
+            l % 2 ? "#50814a" : "#245a39",
+            x + 0.38 * cos(l * 3),
+            2.9 - 0.12 * l,
+            z + 0.39,
+            0.16,
+            0.24,
+            0.1,
+          );
+        rect(p, light, x, 1.2, z + 0.385, 0.13, 0.13, 0.02).rotation.z = 0.78;
+      } else {
+        for (let l = 0; l < 3; l++)
+          rect(
+            p,
+            l === 1 ? light : dark,
+            x + side * l * 0.21,
+            1.12,
+            z,
+            0.145,
+            2.5,
+            0.2,
+          ).rotation.z = -side * 0.31;
+        rect(p, light, 0, 0.28, z, 23, 0.037, 0.24);
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.userData.batched = true;
+  const verts = new Float32Array(270);
+  for (let i = 0; i < 90; i++)
+    verts.set(
+      [sin(i * 45) * 9, (5 * (i % 23)) / 23, -1.4 - (3 * (i % 19)) / 19],
+      3 * i,
+    );
+  g.setAttribute("position", new T.BufferAttribute(verts, 3));
+  motes = new T.Points(
+    g,
+    new T.PointsMaterial({
+      size: n === 2 ? 0.095 : 0.066,
+      map: softMap,
+      color: glowColors[n],
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  stage.add(motes);
+}
+// Map the supplied portraits into the same UV cells used by the animated face rigs.
+async function castTexture(hot = false) {
+  const [original, ...sources] = await Promise.all(
+    [headURL, ...castImages, ...(hot ? excitedImages : [])].map(async (url) => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    }),
+  );
+  const canvas = document.createElement("canvas"),
+    ctx = canvas.getContext("2d"),
+    size = 384;
+  canvas.width = 4 * size;
+  canvas.height = 2 * size;
+  ctx.drawImage(original, 0, 0, canvas.width, canvas.height);
+  const masks = [
+    [
+      0,
+      241,
+      10,
+      191,
+      246,
+      "M250 127 Q242 11 337 11 Q431 15 420 128 Q440 117 415 170 L401 210 Q376 250 338 252 Q308 250 276 216 L258 166 Q236 114 250 127",
+    ],
+    [
+      4,
+      106,
+      16,
+      166,
+      240,
+      "M120 140 Q102 65 145 33 Q180 12 232 33 L245 56 Q267 57 265 101 L257 150 Q257 172 245 185 Q222 256 187 252 Q137 249 128 183 Q117 163 120 140Z",
+    ],
+    [
+      5,
+      84,
+      56,
+      176,
+      176,
+      "M90 189 Q96 114 139 75 Q171 35 201 82 Q240 117 250 206 L210 192 184 214 153 214 130 191 97 210Z",
+    ],
+    [
+      6,
+      218,
+      6,
+      199,
+      254,
+      "M234 134 Q211 84 236 41 Q263 7 326 7 Q405 9 402 94 L397 138 Q420 127 398 173 L385 185 374 219 Q350 252 312 254 Q274 246 249 205 L239 175 Q215 141 234 134",
+    ],
+    [
+      7,
+      143,
+      51,
+      157,
+      198,
+      "M160 140 Q163 77 189 69 Q234 46 268 65 Q306 84 293 168 Q283 210 263 210 Q245 242 213 245 Q175 245 164 225 L157 184 Q144 181 154 138Z",
+    ],
+  ];
+  if (hot)
+    masks.push(
+      [
+        0,
+        55,
+        10,
+        80,
+        96,
+        "M67 51 Q64 24 77 18 Q105 4 120 25 L125 45 L129 55 L125 62 Q119 95 105 102 Q86 104 73 81 L66 68 Q56 65 62 51Z",
+      ],
+      [
+        4,
+        118,
+        18,
+        208,
+        298,
+        "M146 183 L137 124 Q110 84 142 49 L151 31 165 39 Q206 6 274 38 L294 61 Q321 71 305 141 Q327 135 307 196 L295 205 Q282 279 252 294 Q208 318 181 281 Q161 256 146 183Z",
+      ],
+      [
+        7,
+        71,
+        267,
+        150,
+        236,
+        "M77 320 Q86 273 142 271 Q200 272 212 321 L209 352 Q221 360 211 399 L204 404 Q202 464 170 488 Q139 501 118 476 L96 413 Q77 403 86 366 L91 339Z",
+      ],
+      [
+        6,
+        49,
+        40,
+        157,
+        242,
+        "M65 152 Q54 89 78 73 L104 50 111 57 Q153 31 191 78 Q220 100 192 153 Q208 158 194 201 L183 209 Q170 274 125 278 Q78 273 71 207 Q49 202 51 160Z",
+      ],
+    );
+  masks.forEach(([cell, x, y, w, h, path], i) => {
+    const left = (cell % 4) * size,
+      top = Math.floor(cell / 4) * size;
+    ctx.clearRect(left, top, size, size);
+    ctx.save();
+    ctx.translate(left + size * 0.5, top + size * 0.5);
+    ctx.scale((size * (i === 2 ? 0.83 : 0.78)) / w, (size * 0.94) / h);
+    if (i === 5) ctx.rotate(-0.14);
+    if (i === 6) ctx.rotate(0.05);
+    if (i === 7) ctx.rotate(-0.04);
+    if (i === 4) ctx.rotate(-0.22);
+    if (i === 3) ctx.rotate(0.075);
+    ctx.translate(-x - w / 2, -y - h / 2);
+    ctx.clip(new Path2D(path));
+    ctx.drawImage(sources[i], 0, 0);
+    ctx.restore();
+  });
+  document.documentElement.style.setProperty(
+    hot ? "--excitedFaces" : "--guestFaces",
+    "url(" + canvas.toDataURL("image/webp", 0.94) + ")",
+  );
+  const t = new T.CanvasTexture(canvas);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }

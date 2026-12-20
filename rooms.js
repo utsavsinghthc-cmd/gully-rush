@@ -27,7 +27,11 @@ function preview(now) {
   cam.position.set(0, 1.68, z);
   cam.lookAt(0, 1.42, 0);
   actors.forEach((a, i) => {
-    pose(a, { id: ids[i], x: i ? x : -x, y: 0, dir: i ? -1 : 1 }, now / 1000);
+    pose(
+      a,
+      { skin: ids[i], id: rig(ids[i]), x: i ? x : -x, y: 0, dir: i ? -1 : 1 },
+      now / 1000,
+    );
     a.root.rotation.y = (i ? -1 : 1) * Math.atan2(x, z);
   });
   if (train) train.position.x = ((now * 0.003) % 53) - 26;
@@ -104,21 +108,62 @@ function roomError(message) {
 }
 function online() {
   modal(
-    '<h2>Play with a friend</h2><p>Both players choose a fighter. The host sets the arena before creating the room. Press Ready to start.</p><p>Share your code only with a trusted friend. Direct connections require internet and may reveal your IP address. For LAN play, both players must open the same server.</p><input maxlength="8" placeholder="Room code" autocomplete="off" autocapitalize="characters" />',
-    [
-      ["Host room", () => connectRoom(true)],
-      [
-        "Join",
-        () => {
-          const code = $("#inner input").value.trim().toUpperCase();
-          if (!/^[A-Z2-9]{8}$/.test(code))
-            return roomError("Enter the eight-character code from the host.");
-          connectRoom(false, code);
-        },
-      ],
-      ["Back", () => {}],
-    ],
+    `<div class="invite">
+ <small>GULLY RUSH　 /　 PRIVATE MATCH</small>
+ <h2>Play with a friend</h2>
+ <button id="createRoom">Host room</button>
+ <p>Host arena · ${stages[map]}</p>
+ <label for="joinKey">JOIN WITH A ROOM CODE</label>
+ <div class="entry"><input id="joinKey" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD 2345" aria-describedby="hintCode"><button id="pasteKey">Paste</button></div>
+ <div id="hintCode" role="status">Enter the 8 characters your friend shared.</div>
+ <button id="joinRoom">Join</button>
+ <p>Both players need V16. Share only with trusted friends. A direct connection can reveal your IP address.</p></div>`,
+    [["Back", () => {}]],
   );
+  const field = $("#joinKey"),
+    hint = $("#hintCode");
+  const clean = () => field.value.toUpperCase().replace(/[\s-]/g, "");
+  function validate() {
+    const v = clean(),
+      ok = /^[A-HJ-NP-Z2-9]{8}$/.test(v);
+    field.value = v.slice(0, 4) + (v.length > 4 ? " " + v.slice(4) : "");
+    hint.textContent = ok
+      ? "Code ready"
+      : /[^A-HJ-NP-Z2-9]/.test(v)
+        ? "Use A–Z except I and O, and digits 2–9."
+        : v.length > 8
+          ? "Only 8 characters allowed."
+          : v.length + " / 8 characters";
+    hint.style.color = ok ? "#70efc8" : "#ffcf70";
+    return ok;
+  }
+  field.oninput = () => {
+    const pos = field.selectionStart,
+      prefix = field.value.slice(0, pos).replace(/[\s-]/g, "").length;
+    validate();
+    const n = prefix + (prefix > 4 ? 1 : 0);
+    field.setSelectionRange(n, n);
+  };
+  $("#pasteKey").onclick = async () => {
+    try {
+      field.value = await navigator.clipboard.readText();
+      validate();
+    } catch {
+      field.focus();
+      hint.textContent = "Long press or use Ctrl+V to paste.";
+    }
+  };
+  $("#createRoom").onclick = () => connectRoom(true);
+  $("#joinRoom").onclick = () => {
+    if (validate()) connectRoom(false, clean());
+    else field.focus();
+  };
+  field.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      $("#joinRoom").click();
+    }
+  };
 }
 $("#online").onclick = online;
 function connectRoom(host, code) {
@@ -160,7 +205,7 @@ function connectRoom(host, code) {
   try {
     peer = session.peer = relay
       ? relayPeer(host, code)
-      : new Peer(host ? "gully12-" + code : undefined, peerSettings());
+      : new Peer(host ? "gully16-" + code : undefined, peerSettings());
   } catch (e) {
     return fail("Could not open the room service.");
   }
@@ -222,8 +267,9 @@ function connectRoom(host, code) {
           !d.locked.every((b) => typeof b === "boolean") ||
           !Array.isArray(d.ids) ||
           d.ids.length !== 2 ||
-          !d.ids.every((x) => [0, 1, 2].includes(x)) ||
-          ![0, 1].includes(d.map)
+          !d.ids.every(validPick) ||
+          d.ids[0] === d.ids[1] ||
+          !validMap(d.map)
         )
           return fail("Invalid room settings.");
         ids.splice(0, 2, ...d.ids);
@@ -256,7 +302,7 @@ function connectRoom(host, code) {
     clearTimeout(session.timer);
     if (!host) {
       attach(
-        peer.connect("gully12-" + code, {
+        peer.connect("gully16-" + code, {
           reliable: true,
           serialization: "json",
         }),
@@ -283,7 +329,7 @@ function connectRoom(host, code) {
         copy.textContent = "Select and copy";
       }
     };
-    $("#inner").prepend(copy);
+    $("#roomCode").after(copy);
   });
 }
 function peerSettings() {
@@ -320,7 +366,8 @@ function receiveState(d) {
     !d.fs.every(
       (f, i) =>
         f &&
-        f.id === ids[i] &&
+        f.skin === ids[i] &&
+        f.id === rig(ids[i]) &&
         [f.hp, f.energy, f.x, f.y].every(Number.isFinite),
     ) ||
     ![1, 2, 3].includes(d.round) ||
@@ -401,7 +448,14 @@ function guestFrame(dt) {
   const blend = clamp(age / (net.gap || 0.033));
   let renderState = fs.map((f, i) => {
     const old = net.prior?.[i];
-    if (!old || phase !== "fight" || Math.abs(old.x - f.x) > 1.4) return f;
+    if (
+      f.heldAt != null ||
+      old?.heldAt != null ||
+      !old ||
+      phase !== "fight" ||
+      Math.abs(old.x - f.x) > 1.4
+    )
+      return f;
     let shown = { ...f };
     for (const prop of ["x", "y", "gait", "stride", "guard", "duck"])
       shown[prop] = T.MathUtils.lerp(old[prop] || 0, f[prop] || 0, blend);

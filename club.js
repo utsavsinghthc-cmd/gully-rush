@@ -20,19 +20,17 @@ try {
       prefs.volume = clamp(state.prefs.volume, 0, 100);
     music = state.music !== false;
     mute = !!state.mute;
-    if ([0, 1].includes(state.map)) map = state.map;
+    if (validMap(state.map)) map = state.map;
     if ([0, 1, 2].includes(state.level)) level = state.level;
     if (
       state.ids?.length === 2 &&
-      state.ids.every((i) => [0, 1, 2].includes(i)) &&
+      state.ids.every((i) => validPick(i)) &&
       state.ids[0] !== state.ids[1]
     )
       ids.splice(0, 2, ...state.ids);
     if (Array.isArray(state.results))
       results = state.results
-        .filter(
-          (r) => r && [0, 1, 2].includes(r.id) && Number.isInteger(r.best),
-        )
+        .filter((r) => r && validPick(r.id) && Number.isInteger(r.best))
         .slice(-50);
   }
 } catch {}
@@ -126,7 +124,11 @@ function settings(inGame = false) {
         hint.textContent = "Enable sound, volume and Hindi voices";
         return;
       }
-      const ok = await playClip(id, id === 3 ? 4 : 7, "sample");
+      const ok = await playClip(
+        id === names.length ? 3 : 4 + id,
+        id === names.length ? verdictSlot(ids[0]) : 2,
+        "sample",
+      );
       if (ok) hint.textContent = name + " · Bundled Hindi audio";
       else if (!speaking) hint.textContent = "Check audio settings and retry";
     };

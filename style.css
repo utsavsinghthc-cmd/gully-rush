@@ -2052,3 +2052,248 @@ td {
     min-height: 10dvh;
   }
 }
+/* Volume 13 */
+#cards {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: min(0.55vw, 0.92dvh);
+  margin: auto;
+  width: min(100%, 82dvh);
+}
+#cards .card {
+  border-width: 2px;
+  background: #242335;
+}
+#cards .card .face {
+  margin: 0;
+}
+#cards .card b {
+  font-size: min(1.36vw, 2.32dvh);
+  text-shadow: 1px 2px 2px #0b0815;
+}
+#cards .card span {
+  font-size: min(0.97vw, 1.8dvh);
+  padding: 1px 4px;
+}
+#cards .wild {
+  background: repeating-linear-gradient(
+    -45deg,
+    #302740,
+    #302740 6px,
+    #372c46 6px,
+    #372c46 12px
+  );
+  font-size: min(1vw, 1.9dvh);
+  text-transform: uppercase;
+  padding: 0;
+  color: #ffdc7a;
+}
+.wild b {
+  display: block;
+  font-size: min(3.4vw, 6dvh);
+}
+#options #maps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+#options > div:first-child {
+  flex: 2.2;
+}
+#options {
+  gap: 1vw;
+  margin: 1.9dvh 0;
+}
+#options button {
+  padding: 0.8dvh 0;
+  font-size: min(0.94vw, 1.66dvh);
+}
+#options #levels div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+#options #levels button:nth-child(2) {
+  grid-column: 1/3;
+  grid-row: 1;
+}
+#maps button.active {
+  background: linear-gradient(110deg, #ffcb39, #fff0a1);
+}
+#box:has(.invite),
+#box:has(#roomCode) {
+  width: min(94vw, 460px);
+  max-height: 94dvh;
+  padding: clamp(15px, 4vw, 30px);
+  background: linear-gradient(145deg, #292139, #100f1c 75%);
+  border: 1px solid #69597f;
+  border-top: 4px solid var(--y);
+  border-radius: 15px;
+  text-align: center;
+}
+#box .invite small,
+#box .invite label {
+  font: bold 11px Arial;
+  letter-spacing: 1.6px;
+  color: #ffd452;
+}
+#box .invite h2 {
+  font: italic 36px Anton;
+  margin: 6px auto 15px;
+}
+#box .invite p,
+#box:has(#roomCode) p {
+  color: #c5bfd7;
+  font-size: 13px;
+  margin: 10px auto 15px;
+  line-height: 1.42;
+}
+#box .invite label {
+  display: block;
+  text-align: left;
+  padding: 18px 0 8px;
+  border-top: 1px solid #ffffff25;
+}
+#box .entry {
+  display: flex;
+  align-items: center;
+  background: #090916;
+  border: 1px solid #8a789f;
+  border-radius: 9px;
+  padding: 5px;
+  gap: 3px;
+}
+#box .entry:focus-within {
+  border-color: #70edff;
+  box-shadow: 0 0 0 2px #33bbff44;
+}
+#box #joinKey {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 0;
+  margin: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #fff;
+  font: bold clamp(18px, 5.2vw, 26px) monospace;
+  letter-spacing: 0.075em;
+}
+#box .invite button,
+#box:has(#roomCode) button {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 7px;
+}
+#box .invite #pasteKey {
+  color: #88ecff;
+  background: #253047;
+  font-size: 13px;
+}
+#box #createRoom,
+#box #joinRoom {
+  width: 100%;
+  font: 18px Anton;
+  color: #141321;
+  background: linear-gradient(#ffe76c, #ffc317);
+  text-transform: uppercase;
+}
+#box #joinRoom {
+  color: white;
+  background: linear-gradient(#287fe8, #1054b6);
+}
+#hintCode {
+  font-size: 12px;
+  text-align: left;
+  color: #c3b9d9;
+  margin: 9px 0 14px;
+}
+#box #roomCode {
+  font: bold clamp(22px, 6vw, 32px) monospace;
+  letter-spacing: 0.11em;
+  padding: 16px 0;
+  background: #080917;
+  border: 1px dashed #d4ac49;
+  border-radius: 9px;
+  margin: 16px 0;
+}
+#box #roomCode + button {
+  background: #ffcf24;
+  color: #120c20;
+}
+#box .picks {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+#box .picks button {
+  min-width: 0;
+  padding: 2px 2px 6px;
+}
+#box .picks b {
+  font-size: clamp(10px, 1.4vw, 17px);
+  margin: 3px 0;
+}
+#box .picks span {
+  font-size: clamp(7px, 0.84vw, 10px);
+  letter-spacing: 0;
+}
+#box:has(.picks) {
+  width: min(95vw, 730px);
+  max-height: 94dvh;
+  overflow: auto;
+}
+@media (orientation: portrait) {
+  #cards {
+    width: min(100%, 45dvh);
+    gap: 1vw;
+  }
+  #cards .card b {
+    font-size: min(2.68vw, 1.64dvh);
+  }
+  #cards .card span {
+    font-size: min(2.3vw, 1.46dvh);
+    padding: 0 3px;
+  }
+  #cards .wild {
+    font-size: 2vw;
+  }
+  .wild b {
+    font-size: 6vw;
+  }
+  #options {
+    margin: 0;
+    gap: 2vw;
+  }
+  #options button {
+    min-height: 4dvh;
+    font-size: min(2.53vw, 1.56dvh);
+    padding: 0;
+  }
+  #box .picks {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #box .picks b {
+    font-size: 14px;
+  }
+  #box .picks span {
+    font-size: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #options button {
+    min-height: 7.2dvh;
+    font-size: min(1.35vw, 2.56dvh);
+  }
+  #cards .card b {
+    font-size: min(1.68vw, 2.92dvh);
+  }
+  #cards .card span {
+    font-size: 2.1dvh;
+  }
+  #options {
+    margin: 1.6dvh 0;
+  }
+  #cards {
+    width: min(100%, 80dvh);
+  }
+}

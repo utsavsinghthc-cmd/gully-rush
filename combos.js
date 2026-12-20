@@ -61,24 +61,39 @@ function queueStrike(f, j, type) {
   }
   if (q.length < 3) q.push({ type, at: tm, key, button: j });
 }
+const guestChains = [
+  "juc ljc jkh lju cjh klh",
+  "uj jl uc lk ch hl",
+  "cu kl hk lu uh kh",
+  "jc ljh jhl kju lch hkl",
+  "cc jl ch lk uh lh",
+  "uc lk hc ku ch hk",
+  "jjc kjl hjc lju ckh lkh",
+  "cu ll kh lu hu hl",
+].map((row) => row.split(" "));
+function chainData(skin, pair) {
+  const [name, base, time] = styles[rig(skin)][pair],
+    seq = guestChains[skin - 3]?.[pair] ?? base;
+  return [name, seq, Math.max(time, seq.length * 0.245)];
+}
 function beginPair(f, pair) {
   f.chain = "";
   f.low = false;
   f.block = false;
-  const [name, seq] = styles[f.id][pair];
+  const [name, seq] = chainData(f.skin, pair);
   show(
     name +
       "  •  " +
       (f.i && local && !net.role ? localPairs : chords)[pair]
         .split("")
         .join("+"),
-    styles[f.id][pair][2],
+    chainData(f.skin, pair)[2],
   );
   tone([310, 510, 203][f.id], 0.12, "triangle", 730);
   pairBeat(f, pair, 0);
 }
 function pairBeat(f, pair, index) {
-  const [, seq, total] = styles[f.id][pair],
+  const [, seq, total] = chainData(f.skin, pair),
     code = seq[index],
     last = index === seq.length - 1;
   const [type, heavy, reach, frame, damage] = beats[code];
@@ -108,25 +123,56 @@ function comboList(fromPause = false) {
         "<br><small>" +
         localPairs[i].split("").join(" + ") +
         "</small></th>" +
-        styles.map((set) => "<td>" + set[i][0] + "</td>").join("") +
+        ids
+          .map((skin) => {
+            const [label, seq] = chainData(skin, i);
+            return (
+              "<td>" +
+              label +
+              "<br><small>" +
+              [...seq]
+                .map(
+                  (k) =>
+                    ({
+                      j: "Jab",
+                      c: "Cross",
+                      l: "Low",
+                      k: "Knee",
+                      u: "Upper",
+                      h: "High",
+                    })[k],
+                )
+                .join(" › ") +
+              "</small></td>"
+            );
+          })
+          .join("") +
         "</tr>",
     )
     .join("");
   modal(
-    '<h2>Combos & specials</h2><p>Press pairs together. Small keys are for local P2. Link E or R on the final hit for 40 energy.</p><table class="combos"><tr><th>Keys</th><th>AP</th><th>Vermosh</th><th>Chustav</th></tr>' +
+    '<h2>Combos & specials</h2><p>Press pairs together. Small keys are for local P2. Link E or R on the final hit for 40 energy.</p><table class="combos"><tr><th>Keys</th>' +
+      ids.map((skin) => "<th>" + names[skin] + "</th>").join("") +
+      "</tr>" +
       rows +
-      [0, 1, 2]
+      [0, 1, 2, 3]
         .map(
           (i) =>
             '<tr class="magic"><th>' +
-            ["E", "R", "Space"][i] +
+            ["E", "R", "Space", "Excited Space"][i] +
             " <small>" +
-            [6, 7, 0][i] +
+            [6, 7, 0, 0][i] +
             "</small></th>" +
-            arts
+            ids
               .map(
-                (moves, id) =>
-                  "<td>" + (i === 2 ? special[id] : moves[i][0]) + "</td>",
+                (id) =>
+                  "<td>" +
+                  (i === 3
+                    ? fierce[id]
+                    : i === 2
+                      ? special[id]
+                      : arts[id][i][0]) +
+                  "</td>",
               )
               .join("") +
             "</tr>",
@@ -182,6 +228,7 @@ async function boot() {
     await step(10, "Loading fighter artwork");
     await Promise.all([
       cityReady,
+      expansionReady,
       atlasReady,
       document.fonts.load("16px Anton"),
     ]);
@@ -228,7 +275,7 @@ function matchup() {
     div.querySelector("b").textContent = names[ids[i]];
   });
   panel.querySelector("span").textContent =
-    ["PATANG HEIGHTS", "METRO 09"][map] + "   /   BEST OF 3";
+    stages[map].toUpperCase() + "   /   BEST OF 3";
 }
 // Host owns the lobby. Each side can change only its own selection.
 function lobbyView() {
@@ -239,7 +286,7 @@ function lobbyView() {
     other = ready[1 - who];
   modal(
     "<h2>Pick your fighter</h2><small>" +
-      ["PATANG HEIGHTS", "METRO 09"][map] +
+      stages[map].toUpperCase() +
       "　 /　 YOU ARE P" +
       (who + 1) +
       '</small><div class="picks">' +
@@ -254,7 +301,7 @@ function lobbyView() {
             ' class="' +
             (owner === who ? "mine" : owner >= 0 ? "theirs" : "") +
             '"><i class="face" style="' +
-            tile(i, ready[owner]) +
+            tile(i) +
             '"></i><b>' +
             name +
             "</b><span>" +
@@ -298,7 +345,7 @@ function lobbyAction(action) {
 function applyPick(i, msg) {
   if (!net.locked || phase !== "menu" || !msg) return;
   const j = 1 - i;
-  if (!net.locked[i] && [0, 1, 2].includes(msg.pick)) {
+  if (!net.locked[i] && validPick(msg.pick)) {
     if (ids[j] === msg.pick) {
       if (net.locked[j]) return;
       ids[j] = ids[i];
@@ -324,18 +371,52 @@ function launchOnline() {
 // launch velocity, knockback. Index matches the E/R buttons.
 const arts = [
   [
-    ["Prism Lance", "c", 0.71, 3.55, 0.41, 0.12, 15, 0, 0.74],
-    ["Solar Eclipse", "u", 0.69, 1.92, 0.36, 0.46, 17, 4.2, 0.34],
+    ["Nazar Baan", "c", 0.71, 3.55, 0.41, 0.12, 15, 0, 0.74],
+    ["Udaan", "u", 0.69, 1.92, 0.36, 0.46, 17, 4.2, 0.34],
   ],
   [
-    ["Volt Runner", "k", 0.57, 1.65, 0.44, 1.85, 14, 0, 0.45],
-    ["Storm Scythe", "h", 0.75, 2.35, 0.43, 0.53, 17, 2.7, 0.87],
+    ["Chingaari", "k", 0.57, 1.65, 0.44, 1.85, 14, 0, 0.45],
+    ["Aandhi", "h", 0.75, 2.35, 0.43, 0.53, 17, 2.7, 0.87],
   ],
   [
-    ["Ice Fault", "l", 0.86, 3.05, 0.47, 0.21, 16, 0, 0.45],
-    ["King's Fist", "c", 0.94, 1.86, 0.48, 0.64, 20, 3.1, 1.45],
+    ["Sheet Lehar", "l", 0.86, 3.05, 0.47, 0.21, 16, 0, 0.45],
+    ["Shahi Mukka", "c", 0.94, 1.86, 0.48, 0.64, 20, 3.1, 1.45],
   ],
 ];
+arts.push(
+  [
+    ["Teer", "c", 0.68, 3.23, 0, 0.26, 15, 0, 0.7],
+    ["Ghera", "h", 0.72, 2.18, 0, 0.83, 17, 2.2, 0.69],
+  ],
+  [
+    ["Saaz", "l", 0.81, 2.82, 0, 0.25, 16, 0, 0.58],
+    ["Awaaz", "u", 0.74, 1.82, 0, 0.72, 18, 3.9, 0.56],
+  ],
+  [
+    ["Chattan", "k", 0.84, 1.86, 0, 1.1, 17, 1.6, 0.52],
+    ["Bhu Vaar", "l", 0.96, 3.1, 0, 0.13, 18, 0, 1.1],
+  ],
+  [
+    ["Angaar", "h", 0.64, 2.1, 0, 1.15, 15, 2.3, 0.86],
+    ["Tapish", "c", 0.62, 2.61, 0, 0.49, 16, 1, 0.64],
+  ],
+  [
+    ["Loha Panja", "u", 0.78, 1.82, 0, 0.91, 18, 4.3, 0.47],
+    ["Surya Kiran", "c", 0.86, 3.76, 0, 0.08, 15, 0, 0.99],
+  ],
+  [
+    ["Parchhai", "l", 0.74, 2.14, 0, 0.84, 16, 0, 0.83],
+    ["Andhkaar", "k", 0.85, 1.89, 0, 1.28, 18, 3, 0.68],
+  ],
+  [
+    ["Taal", "k", 0.58, 1.67, 0, 1.68, 14, 2.2, 0.4],
+    ["Theka", "l", 0.67, 2.68, 0, 0.33, 16, 0, 0.76],
+  ],
+  [
+    ["Patang", "u", 0.88, 2.02, 0, 0.72, 17, 4.9, 0.31],
+    ["Garaj", "h", 0.91, 2.41, 0, 0.58, 19, 3.5, 1.2],
+  ],
+);
 // Land the move on the final phrase, leaving time for follow-through.
 function voiceImpact(id, slot) {
   return clamp((voiceBank[id][slot].seconds - 0.135) / 5, 0.36, 0.79);
@@ -346,8 +427,8 @@ function art(f, slot, linked = false) {
     return;
   }
   const [name, code, duration, reach, , dash, damage, lift, push] =
-    arts[f.id][slot];
-  const frame = voiceImpact(f.id, slot);
+    arts[f.skin][slot];
+  const frame = voiceImpact(4 + f.skin, slot);
   f.energy -= 40;
   f.block = f.low = false;
   f.chain = "";

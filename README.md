@@ -1,13 +1,17 @@
-# Gully Rush 12.0
+# Gully Rush 16.0
 **Lucknow Fight Club · Utsav Singh**
  
-Version 12 matches each power hit to the final phrase of the Hindi clip. The rig follows a 60 Hz amplitude envelope. Pausing a local match suspends Web Audio and captions with the action. Use the same version on both devices.
+In V16, Lakshya, Lohit, Gagan and Raag use the four supplied excited portraits when they lose round one. E, R and Super freeze the opponent and round timer until the animation ends. A guard already in place still works. Damage lands on the voice cue. Knockback, hit reactions and the KO follow the last frame. Both players need V16.
+V16 adds per-fighter guard, footwork, wind-up and release animations. The eight newer faces use seven expression targets for speech, blinking, focus, smiles, surprise, smirks and pain. Kaal keeps a rigid lower mask. Combat and animation use the same contact frame. Disable camera motion in Settings for a steadier view.
+All 11 fighters have their own four Hindi calls and four signature attacks. The first round loser enters Excited mode through the rest of the match. To test it, open Practice, wait for Fight, pause while idle and choose Try Excited. Use Space or Super with full energy. Play with friends on V16.
+
+Version 16 matches each power hit to the final phrase of the Hindi clip. The rig follows a 60 Hz amplitude envelope. Pausing a local match suspends Web Audio and captions with the action. Use the same version on both devices.
  
-AP (Andhera Prakash), Vermosh and Chustav each have three Hindi signature lines. E, R and Space take five seconds each, unless interrupted. Combat time slows for both players. Hit and hurt reactions alternate on clean hits and respect a short cooldown. Sheru Bhai steps forward for his Hindi verdict and a playful Hinglish roast appears with the results.
+Sheru calls every winner by name in Hindi. Each fighter has one normal and one excited ultimate. E and R stay available in both modes. Short hit reactions are shared across three styles.
 
-Settings → Hindi audio lets you audition each of the four voice profiles. The 29 original Hindi dialogue clips were synthesized with Kokoro-82M using mixes of male voice embeddings. They are stored as MP3 in voices.js. No voice service, internet connection or operating-system Hindi voice is needed for playback. Use a current WebGL 2 browser with MP3 playback enabled and tap to start. Standalone audio works offline. Online play still requires connectivity.
+Settings → Hindi audio previews each fighter and Sheru. Dialogue is generated with Kokoro-82M using blends of synthetic voices and bundled locally for offline use. The five supplied portraits are rendered on Lakshya, Lohit, Kaal, Raag and Gagan.
 
-Each uninterrupted power move uses a five-second animation timeline. An interruption, knockout or timer expiry can end it earlier. Regular combos retain their fast timing. Speech amplitude controls facial motion.
+Each power move uses a five-second animation timeline. Regular combos retain their fast timing. Speech amplitude controls facial motion.
 
 The opening screen tracks startup stages including artwork, geometry, arena preparation and shader compilation. With reduced motion enabled, the entrance is shorter. A matchup card precedes the first round. Practice skips that card. The faces use illustrated textures on curved 3D meshes with shaded necks, articulated shoulders and individually styled jackets.
 
@@ -15,7 +19,7 @@ The opening screen tracks startup stages including artwork, geometry, arena prep
 
 Extract the complete folder. Open index.html in a current Chrome or Edge browser with WebGL 2 and graphics acceleration. No server, sign-in or package installation is required for solo play or two players on one keyboard. Portrait and landscape both support touch controls. For Intel integrated graphics, choose Settings → Graphics → Performance if frames drop.
 
-Select the P1 or CPU slot, then a portrait. Choosing the occupied portrait swaps fighters. T switches between Patang Heights and Metro 09. Number keys 1–3 select difficulty. Click VS CPU to switch to a local two-player match. Practice gives you an unlimited super meter and a stationary opponent whose health refills at zero. Esc or the pause button lets you leave.
+Select the P1 or CPU slot, then a portrait. Choosing the occupied portrait swaps fighters. T cycles through six stages. Number keys 1–3 select difficulty. Click VS CPU to switch to a local two-player match. Practice gives you an unlimited super meter and a stationary opponent whose health refills at zero. Esc or the pause button lets you leave.
 
 ## Fight controls
 
@@ -35,19 +39,27 @@ Touch play uses the joystick and eight buttons. For two people on phones use a f
 
 ## Specials
 
-Every fighter gets two 40-energy moves. The HUD shows current energy. Tap E or R after the final hit of a two-button combo lands to skip recovery. A successful link shows CHAIN. You can also use either move alone. Specials spend energy on startup, even on a miss or block, and do not refund it. Stay in range and watch out for knockdowns. Practice has unlimited energy. Friends should both run v12.
+Every fighter gets two 40-energy moves. The HUD shows current energy. Tap E or R after the final hit of a two-button combo lands to skip recovery. A successful link shows CHAIN. You can also use either move alone. Specials spend energy on startup, even on a miss or block, and do not refund it. Stay in range and watch out for knockdowns. Practice has unlimited energy. Friends should both run v13.
 
-| Fighter | E · Local P2 6 | R · Local P2 7 | Space · Local P2 0 |
-|---|---|---|---|
-| AP | Prism Lance · long beam | Solar Eclipse · launching uppercut | Lens Breaker |
-| Vermosh | Volt Runner · electric knee dash | Storm Scythe · arcing high kick | Bijli Dash |
-| Chustav | Ice Fault · ground sweep | King’s Fist · heavy knockback | Nawabi Slam |
+| Fighter | E | R | Space | Excited Space |
+|---|---|---|---|---|
+| Nayan | Nazar Baan | Udaan | Teesri Nazar | Drishti Jaal |
+| Tejas | Chingaari | Aandhi | Bijli Vaar | Mahatoofan |
+| Nawab | Sheet Lehar | Shahi Mukka | Shahi Daawat | Shahi Badla |
+| Lakshya | Teer | Ghera | Arjun Baan | Achook Baan |
+| Zafar | Saaz | Awaaz | Goonj | Mehfil Garaj |
+| Bhairav | Chattan | Bhu Vaar | Bhukamp | Parvat Tod |
+| Veer | Angaar | Tapish | Agni Chakra | Jwala Mukhi |
+| Lohit | Loha Panja | Surya Kiran | Vajra Kiran | Vajra Visphot |
+| Kaal | Parchhai | Andhkaar | Kaal Chakra | Mahakaal |
+| Raag | Taal | Theka | Dhol Dhamaka | Naad Visphot |
+| Gagan | Patang | Garaj | Aasmaan | Megh Prahar |
 
 ## Dual strikes
 
 Press both keys together in either order. The second key must arrive within 93 milliseconds of the first while the first is still held. On mobile, use two fingers on the attack buttons. You can still play normal strings by releasing the first key before the second. The second attack in a dual strike can miss, be blocked or be interrupted. Combos use no super meter.
 
-| Keys | Local P2 | AP | Vermosh | Chustav |
+| Keys | Local P2 | Nayan | Tejas | Nawab |
 |---|---|---|---|---|
 | A + S | 1 + 4 | Double Take | Static Rush | Royal Salute |
 | A + Z | 1 + 2 | Split Step | Switch Current | Gate Crash |
@@ -72,9 +84,9 @@ Open this folder in VS Code. Run node test.cjs to run the local room regression 
 
 - art.js embeds the illustrated atlas. Original photographs are excluded.
 - scene.js contains models, portrait meshes, camera, animations and combat lighting.
-- arena.js includes the two skyline illustrations, procedural court surfaces and stage props.
+- arena.js includes the six stage backdrops, procedural court surfaces and stage props.
 - game.js contains combat and match rules. club.js contains local statistics, effects and settings.
-- combos.js defines all 18 attack sequences, loading and the multiplayer fighter selection.
+- combos.js defines all 66 fighter and key-pair combinations, loading and the multiplayer fighter selection.
 - rooms.js handles the joystick, previews and networking. relay.cjs serves the optional relay.
 - Settings and up to 50 solo results use browser local storage when available. No account is required. If storage is disabled, the record may disappear on reload.
 

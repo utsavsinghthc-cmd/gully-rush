@@ -133,8 +133,8 @@ async function verify() {
       const res = await fetch(site + "?check=" + Date.now(), {
         signal: AbortSignal.timeout(6000),
       });
-      if (res.ok && (await res.text()).includes("VOL. 12")) {
-        console.log("Gully Rush v12 is live at " + site);
+      if (res.ok && (await res.text()).includes("VOL. 13")) {
+        console.log("Gully Rush v16 is live at " + site);
         return;
       }
     } catch {}
