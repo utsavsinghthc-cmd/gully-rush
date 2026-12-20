@@ -2,6 +2,8 @@
 
 Developer Utsav Singh plays Nawab. Select Nawab to replay the three-second intro.
 
+Nawab’s Sheet Lehar (E), Shahi Mukka (R) and both Super variants bypass guard on contact. Distance, energy and evasion still apply.
+
 Aarav uses E for Phisal Patti, R for Udaan and Space for Taara Vaar or Jashn Toofaan when excited. Both online players need this edition.
 **Lucknow Fight Club · Utsav Singh**
  

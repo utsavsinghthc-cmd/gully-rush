@@ -152,7 +152,7 @@ function comboList(fromPause = false) {
     )
     .join("");
   modal(
-    '<h2>Combos & specials</h2><p>Press pairs together. Small keys are for local P2. Link E or R on the final hit for 40 energy.</p><table class="combos"><tr><th>Keys</th>' +
+    '<h2>Combos & specials</h2><p>Nawab’s E, R and Super pierce guard. Press pairs together. Small keys are for local P2. Link E or R on the final hit for 40 energy.</p><table class="combos"><tr><th>Keys</th>' +
       ids.map((skin) => "<th>" + names[skin] + "</th>").join("") +
       "</tr>" +
       rows +

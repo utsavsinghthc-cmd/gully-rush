@@ -393,14 +393,14 @@ function fighter(index) {
     body = group(root),
     head = group(body, 0, 1.098, 0),
     limbs = [];
-  const coat = design?.[2] ?? ["#b02040", "#128061", "#242841"][id],
-    glove = design?.[3] ?? ["#ff3941", "#1ae097", "#397cff"][id],
+  const coat = index===2?"#17131b":design?.[2] ?? ["#b02040", "#128061", "#242841"][id],
+    glove = index===2?"#39232a":design?.[3] ?? ["#ff3941", "#1ae097", "#397cff"][id],
     skin = ["#b96845", "#cb8055", "#ce8151"][id];
   let jacket = group(body);
   jacket.rotation.y = 0.62;
   const build = design?.[5] ?? [1, 0.975, 1.055][id];
-  const trim = ["#68112a", "#093d39", "#111328"][id];
-  const accent = design?.[3] ?? [glove, "#adff59", "#f8b53a"][id];
+  const trim = index===2?"#251d20":["#68112a", "#093d39", "#111328"][id];
+  const accent = index===2?"#ffb735":design?.[3] ?? [glove, "#adff59", "#f8b53a"][id];
   jacket.scale.x = build;
   cut(jacket, coat, [
     [0.03, 0.31, 0.25],
@@ -542,18 +542,39 @@ function fighter(index) {
       0.009,
     );
   }
+  if(index===2){
+    // Paired ivory jaws, teeth and a spring pin mounted on the chest.
+    const clip=group(jacket,.136,.469,.343);
+    clip.rotation.z=-.25;
+    clip.rotation.y=.22;
+    for(const s of [-1,1]){
+      ball(clip,"#ffe3a0",s*.056,0,.018,.039,.094,.032);
+      ball(clip,"#fff2bf",s*.052,.031,.038,.036,.056,.023);
+      for(let j=-1;j<=1;j++)
+        rect(clip,"#fff0c9",s*.033,j*.044,.044,.062,.014,.018);
+      stick(jacket,accent,[s*.157,.735,.279],[s*.335,.859,.154],.012);
+      for(let j=0;j<5;j++)
+        ball(jacket,accent,s*(.2+.022*j),.712+.015*j,.255-.015*j,.011,.023,.012).rotation.z=s*.68;
+    }
+    stick(clip,"#a36630",[0,-.067,.05],[0,.067,.05],.012);
+    for(let j=-2;j<=2;j++) ball(clip,"#ffcb76",0,j*.012,.05,.02,.005,.019);
+  }else{
   ball(jacket, white, -0.214, 0.484, 0.256, 0.082, 0.082, 0.031);
   ball(jacket, glove, -0.214, 0.484, 0.27, 0.064, 0.064, 0.029);
   rect(jacket, white, -0.214, 0.484, 0.297, 0.071, 0.022, 0.015).rotation.z =
     0.67;
+  }
   rect(jacket, gold, 0, 0.336, 0.341, 0.04, 0.079, 0.016);
 
   head.scale.set(0.652, 0.581, 0.653).multiplyScalar(build);
-  const face = design
+  const face = index===2 ? new T.Mesh(guestMesh(2),nawabFace) : design
     ? new T.Mesh(guestMesh(index), index===11?utsavFace:extraFaces)
     : new T.Mesh(sculpt(id, false), portraitMat);
   head.add(face);
-  if (design) {
+  if(index===2){
+    ball(head,hair,0,.075,-.072,.346,.49,.273);
+    head.scale.set(.686,.602,.667);
+  }else if (design) {
     const alloy = index === 7 || index === 8;
     ball(head, index === 8 ? coat : hair, 0, 0.054, -0.059, 0.354, 0.513, 0.294);
     for (let side of [-1, 1]) {
@@ -730,7 +751,7 @@ function fighter(index) {
   }
   ball(jacket, trim, 0, 0.808, -0.093, 0.319, 0.137, 0.18);
   // Embroidered rank bars and a wide high collar following the shoulders.
-  for (let k = 0; k <= id; k++) {
+  for (let k = 0; index!==2 && k <= id; k++) {
     rect(
       jacket,
       accent,
@@ -758,6 +779,7 @@ function fighter(index) {
       0.017,
     );
   }
+  if(index===2){jacket.updateWorldMatrix(true,true);for(const part of [...jacket.children])if(part.isGroup){for(const piece of [...part.children])jacket.attach(piece);jacket.remove(part)}}
   batch(jacket);
   for (const l of limbs) {
     batch(l.foot);
@@ -834,7 +856,7 @@ function emote(a, f, t, idle, blink, volume, hit, charge, guard, impact, down) {
   const flinch = sin(pi * clamp(impact * 2.3));
   m[0] = clamp(Math.max(volume, shout * 0.92, pain * 0.68, 0.39 * win));
   m[1] = clamp(Math.max(blink, flinch * 0.93, down * 0.9));
-  if (i >= 3) {
+  if (i >= 2) {
     m[2] = tension * (1 - pain);
     m[3] = clamp(win + 0.49 * grin * (idle ? 1 : 0.26)) * (1 - pain);
     m[4] = clamp(
@@ -1210,9 +1232,9 @@ function pose(a, f, t) {
   head.rotation.z = 0.035 * sin(t * 5) + (f.stun > 0 ? 0.22 : 0);
   if (excitedPoints[f.skin]) {
     face.geometry = guestMesh(f.skin, !!f.hot);
-    face.material = f.skin===11 ? utsavFace : f.hot ? excitedFaces : extraFaces;
+    face.material = f.skin===2?nawabFace:f.skin===11 ? utsavFace : f.hot ? excitedFaces : extraFaces;
   }
-  if (f.skin < 3)
+  if (f.skin < 2)
     face.geometry = sculpt(
       f.id,
       !!(f.hot || f.win || act === "super" || f.act?.skill !== undefined),
@@ -1372,6 +1394,10 @@ function pose(a, f, t) {
             ),
         up,
       );
+    }
+    if(f.skin===2 && !f.win && !f.stun && !f.act){
+      if(idle) wrist.x+=s*.116;
+      else if(s<0) wrist.lerp(v(-.035,.783,.445),.91*(1-guard));
     }
     if (down) wrist.lerp(v(-0.35, 0.63, -s * 0.39), down);
     let elbow = shoulder.clone().lerp(wrist, 0.5);
@@ -1747,7 +1773,14 @@ function draw(fs, t, dt, cheer) {
     cam.position.y -= 0.36 * track;
     cam.position.z -= 0.35 * track;
     cam.position.x += focusX - focus;
-    cam.lookAt(focusX, 1.53 + 0.43 * closeup, 0);
+    if(caster.skin===2){
+      const slot=voiceSlot(caster), side=caster.dir;
+      const sweep=sin(pi*2*clamp(u/caster.act.frame))*closeup;
+      cam.position.x+=side*([-.75,.94,1.23,-1.36][slot]*closeup+.73*sweep);
+      cam.position.y+=[-.7,-.3,-.91,.69][slot]*closeup;
+      cam.position.z-=.34*closeup;
+      cam.lookAt(focusX-side*.19*closeup,1.53+[.16,.41,.44,.4][slot]*closeup,0);
+    }else cam.lookAt(focusX, 1.53 + 0.43 * closeup, 0);
   }
   if (caster && prefs.motion) {
     const u = caster.act.time / caster.act.duration,
@@ -1805,7 +1838,7 @@ function drawArt(rig, f, u) {
     charge = T.MathUtils.smoothstep(q, 0.08, 1),
     fade = 1 - T.MathUtils.smoothstep(release, 0.09, 0.87);
   const kind = 2 * f.id + (a.skill || 0),
-    color =
+    color = f.skin===2 && !finisher ? (a.skill===0?"#56dcff":"#ff9c23") :
       outfit(f.skin)?.[3] ??
       ["#ff4214", "#ff831a", "#00ffa8", "#0cfde4", "#309aff", "#5565ff"][kind];
   const light = [
@@ -2209,6 +2242,38 @@ function drawArt(rig, f, u) {
         );
       }
     }
+  }
+  if(f.skin===2 && !finisher){
+    const slot=voiceSlot(f), fire=T.MathUtils.smoothstep(q,.69,1);
+    const cx=85+(x-85)*fire,cy=slot===0?29:slot===1?154:112;
+    c.save();
+    c.globalAlpha=fade*T.MathUtils.smoothstep(q,.12,.56);
+    if(slot===0){
+      // Crystal ridge travels from the boot to the contact point.
+      for(let i=0;i<10;i++){
+        const k=i/9,b=40+k*(cx-40),h=(18+56*k)*charge*(1-release);
+        ray([[b-9,8],[b+h*.38,9+h],[b+9,8]],4,i%2?light:"#6ffaff");
+        ray([[b,9],[b+h*.38,9+h]],2,"white");
+      }
+    }else if(slot===1){
+      for(let i=0;i<4;i++){
+        const r=14+12*i+release*70;
+        ring(cx-i*13,cy,r*.48,r,-.22,4,i%2?"#ffe29d":color,u*9+i,4.9);
+      }
+      glow(cx,cy,64*charge);
+    }else{
+      // Rotating palace rosette and gilded crown.
+      c.translate(cx,cy);
+      const radius=30+charge*45+release*82;
+      for(let i=0;i<12;i++){
+        const t=i*pi/6+u*(f.hot?-4:2);
+        ring(cos(t)*radius,sin(t)*radius,radius*.42,radius*.13,t,2,i%2?"#ffd168":"#fff6c7");
+      }
+      ring(0,0,radius*.75,radius*.75,0,3,"#ffb53a");
+      ray([[-38,21],[-29,-19],[29,-19],[38,21],[17,7],[0,36],[-17,7],[-38,21]],5,"#ffe492");
+      ray([[-27,-28],[27,-28]],4,"#ffb631");
+    }
+    c.restore();
   }
   if (a.contact !== undefined) {
     const power = finisher ? 0.58 : skill ? 1 : 1.28;

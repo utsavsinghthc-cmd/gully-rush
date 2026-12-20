@@ -90,6 +90,7 @@ let slot = 0,
   beat = 0,
   won;
 function tile(i, hot = false) {
+  if(i===2)return "background:#752e1d var(--nawab) "+(hot?"100%":"0%")+" center / 200% auto no-repeat";
   if(i===11)return "background: #173967 var(--utsav) "+(hot?"100%":"0%")+" 45% / 200% auto no-repeat";
   if (i >= 3)
     return (
@@ -453,12 +454,12 @@ function presentation(pair) {
       card.dataset.move = token;
       card.querySelector("i").style.cssText = tile(caster.skin, caster.hot);
       card.querySelector("small").textContent =
-        names[caster.skin] +
+        names[caster.skin] + (caster.skin===2?"  /  UNBLOCKABLE":"") +
         "  /  " +
         (slot === 3 ? "EXCITED" : slot === 2 ? "ULTIMATE" : "SPECIAL");
       card.querySelector("b").textContent =
         slot >= 2 ? ultimate(caster) : arts[caster.skin][slot][0];
-      card.style.setProperty("--glow", ["#ff573b", "#18f7ac", "#4ba2ff"][id]);
+      card.style.setProperty("--glow", caster.skin===2?"#ffbd49":["#ff573b", "#18f7ac", "#4ba2ff"][id]);
       card.classList.toggle("rightSide", !!caster.i);
       // Join an already-running move at the correct clip position, including guest frames.
       const offset = (5 * a.time) / a.duration;
@@ -539,7 +540,7 @@ function modal(html, buttons) {
 }
 function help() {
   modal(
-    "<h2>Move list</h2><p>Pick a slot, then a fighter. Switch VS CPU to local two-player, or open Play with a friend. Each friend picks a fighter. The host picks the arena.</p><p><strong>Solo, online and P1</strong>　Arrows to move, jump and crouch. Hold back to block. A jab · S heavy punch · Z quick kick · X heavy kick · G grab · Space super.</p><p>Mobile joystick works both ways. Push up to jump. Tap a pair in portrait for an instant combo. Hold down and kick for a sweep. Press two attacks together for a dual strike. E / R spend 40 energy. Link after a final combo hit. See Combos for the full list. A full blue bar unlocks your super.</p><p><strong>Local P2</strong>　I J K L to move. 1 and 4 punch, 2 and 5 kick, 3 grabs, 6 / 7 specials, 0 super.</p><p>Esc pause or leave online · M music · N mute. Round 1 loser gets 17% more speed and 15% more damage.</p>",
+    "<h2>Move list</h2><p>Pick a slot, then a fighter. Switch VS CPU to local two-player, or open Play with a friend. Each friend picks a fighter. The host picks the arena.</p><p><strong>Solo, online and P1</strong>　Arrows to move, jump and crouch. Hold back to block. Nawab’s E, R and Super pierce guard. Stay outside their reach. A jab · S heavy punch · Z quick kick · X heavy kick · G grab · Space super.</p><p>Mobile joystick works both ways. Push up to jump. Tap a pair in portrait for an instant combo. Hold down and kick for a sweep. Press two attacks together for a dual strike. E / R spend 40 energy. Link after a final combo hit. See Combos for the full list. A full blue bar unlocks your super.</p><p><strong>Local P2</strong>　I J K L to move. 1 and 4 punch, 2 and 5 kick, 3 grabs, 6 / 7 specials, 0 super.</p><p>Esc pause or leave online · M music · N mute. Round 1 loser gets 17% more speed and 15% more damage.</p>",
     [["Back", () => {}]],
   );
 }
@@ -1098,7 +1099,9 @@ function resolve(f, g) {
     return;
   }
   a.contact = Math.abs(f.x - g.x);
-  if (g.block && !grab) {
+  const royalStrike = f.skin===2 && (a.skill===0 || a.skill===1 || sup);
+  if(g.block && royalStrike) show("Guard broken", .52);
+  if (g.block && !grab && !royalStrike) {
     matchStats[g.i].blocks++;
     f.streak = 0;
     show("Guard", 0.32);
