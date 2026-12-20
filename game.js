@@ -469,7 +469,7 @@ function scoreMix(){
     if(!next)return;
     if(!ctx)initAudio();
     if(!ctx)return;
-    decodeClip(soundtrack[+(next!=="title")]).then(buf=>{
+    decodeClip(soundtrack[next==="title" ? 0 : next==="entry" ? 1 : 2]).then(buf=>{
       if(version!==scoreVersion)return;
       const node=ctx.createBufferSource();
       node.buffer=buf;
@@ -1266,6 +1266,11 @@ function finish() {
 function end() {
   if (net.role === "host") broadcast(performance.now(), true);
   phase = "end";
+  // Guest frames stop at the result dialog, so clear the last rendered crown here too.
+  if (actors[won]?.crown?.visible) {
+    actors[won].crown.visible=false;
+    renderer.render(scene,cam);
+  }
 
   saveRecord();
   clearCombo();

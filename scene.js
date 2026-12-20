@@ -1306,7 +1306,7 @@ function pose(a, f, t) {
     body.rotation.z += live * book[4] * sin(rhythm);
   }
   if(a.crown){
-    const champion=f.win && royalWin();
+    const champion=phase==="result" && f.skin===2 && f.win && royalWin();
     a.crown.visible=champion && finalTime()>2.45;
     if(champion){
       const e=finalTime(), bow=sin(pi*T.MathUtils.smoothstep(e,2.05,3.55));
@@ -2312,7 +2312,7 @@ function drawArt(rig, f, u) {
       }
       glow(cx,cy,64*charge);
     }else{
-      // Rotating palace rosette and gilded crown.
+      // Rotating palace rosette with a central jewel.
       c.translate(cx,cy);
       const radius=30+charge*45+release*82;
       for(let i=0;i<12;i++){
@@ -2320,8 +2320,10 @@ function drawArt(rig, f, u) {
         ring(cos(t)*radius,sin(t)*radius,radius*.42,radius*.13,t,2,i%2?"#ffd168":"#fff6c7");
       }
       ring(0,0,radius*.75,radius*.75,0,3,"#ffb53a");
-      ray([[-38,21],[-29,-19],[29,-19],[38,21],[17,7],[0,36],[-17,7],[-38,21]],5,"#ffe492");
-      ray([[-27,-28],[27,-28]],4,"#ffb631");
+      const gem=radius*.38;
+      c.rotate(u*(f.hot?-4:2));
+      ray([[0,gem],[gem*.67,0],[0,-gem],[-gem*.67,0],[0,gem]],4,"#ffe492");
+      glow(0,0,gem*.82);
     }
     c.restore();
   }
