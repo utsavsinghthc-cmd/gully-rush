@@ -134,7 +134,7 @@ async function verify() {
         signal: AbortSignal.timeout(6000),
       });
       if (res.ok && (await res.text()).includes("VOL. 13")) {
-        console.log("Gully Rush v16 is live at " + site);
+        console.log("Gully Rush v17 is live at " + site);
         return;
       }
     } catch {}

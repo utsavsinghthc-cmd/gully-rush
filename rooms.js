@@ -117,7 +117,7 @@ function online() {
  <div class="entry"><input id="joinKey" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD 2345" aria-describedby="hintCode"><button id="pasteKey">Paste</button></div>
  <div id="hintCode" role="status">Enter the 8 characters your friend shared.</div>
  <button id="joinRoom">Join</button>
- <p>Both players need V16. Share only with trusted friends. A direct connection can reveal your IP address.</p></div>`,
+ <p>Both players need V17. Share only with trusted friends. A direct connection can reveal your IP address.</p></div>`,
     [["Back", () => {}]],
   );
   const field = $("#joinKey"),
@@ -205,7 +205,7 @@ function connectRoom(host, code) {
   try {
     peer = session.peer = relay
       ? relayPeer(host, code)
-      : new Peer(host ? "gully16-" + code : undefined, peerSettings());
+      : new Peer(host ? "gully17-" + code : undefined, peerSettings());
   } catch (e) {
     return fail("Could not open the room service.");
   }
@@ -302,7 +302,7 @@ function connectRoom(host, code) {
     clearTimeout(session.timer);
     if (!host) {
       attach(
-        peer.connect("gully16-" + code, {
+        peer.connect("gully17-" + code, {
           reliable: true,
           serialization: "json",
         }),

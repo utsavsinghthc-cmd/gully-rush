@@ -2297,3 +2297,66 @@ td {
     width: min(100%, 80dvh);
   }
 }
+/* Six expression frames per head. Use discrete atlas positions to avoid
+   neighbouring tiles bleeding across the portrait during a blink. */
+.face {
+  --hero: 0;
+  --row: 0;
+  --frame: 0;
+  --ink: #ffcc38;
+  background-image:
+    var(--castSheet),
+    radial-gradient(
+      ellipse at 45% 57%,
+      color-mix(in srgb, var(--ink), white 22%),
+      color-mix(in srgb, var(--ink), #161428 48%)
+    );
+  background-size:
+    1200% 600%,
+    100% 100%;
+  background-position:
+    calc(var(--hero) * 100% / 11) calc((var(--row) + var(--frame)) * 20%),
+    center !important;
+  background-repeat: no-repeat;
+}
+.face.dog {
+  --hero: 11;
+}
+dialog .face.dog {
+  --row: 3;
+}
+.poster > div:nth-child(2) i {
+  --hero: 1;
+  --ink: #16dfb6;
+}
+.poster > div:nth-child(3) i {
+  --hero: 2;
+  --ink: #5488ff;
+}
+@keyframes faceCycle {
+  0%,
+  33%,
+  62%,
+  100% {
+    --frame: 0;
+  }
+  35%,
+  59% {
+    --frame: 1;
+  }
+  92%,
+  95% {
+    --frame: 2;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .face:not(.poster i, .versus i) {
+    animation: faceCycle 4.2s steps(1, end) var(--delay, -0.8s) infinite;
+  }
+  .poster .face,
+  .versus .face {
+    animation:
+      push 6s ease-out both,
+      faceCycle 4.2s steps(1, end) var(--delay, 0s) infinite;
+  }
+}
