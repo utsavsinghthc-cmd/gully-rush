@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <title>Gully Rush • Lucknow Fight Club</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0c0912;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        background: #0c0912;
+        color: white;
+        z-index: 100;
+      }
+      body:has(#boot:not(.out)) main {
+        visibility: hidden;
+      }
+    </style>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <section id="boot" role="status">
+      <div class="poster" aria-hidden="true">
+        <div><i class="face"></i></div>
+        <div><i class="face"></i></div>
+        <div><i class="face"></i></div>
+      </div>
+      <div class="embers" aria-hidden="true"></div>
+      <div class="mast">
+        <span>★　 LUCKNOW FIGHT CLUB　 ★</span>
+        <h1>GULLY <em>RUSH</em></h1>
+      </div>
+      <div class="loadbox">
+        <div class="label">
+          <span id="loadStatus">Starting the engine</span
+          ><strong id="pct">0%</strong>
+        </div>
+        <div id="loadTrack"></div>
+        <div class="label byline">
+          <span>UTSAV SINGH</span><span>VOL. 12</span>
+        </div>
+      </div>
+    </section>
+    <section id="standoff" hidden aria-label="Match introduction">
+      <div class="versus">
+        <div><i class="face"></i><b></b></div>
+        <div><i class="face"></i><b></b></div>
+      </div>
+      <strong>VS</strong><span></span>
+    </section>
+    <canvas id="world"></canvas>
+    <main id="select" inert>
+      <div id="rail">
+        <button id="duals">Combos</button><button id="record">★　Record</button
+        ><button id="config">⚙　Settings</button
+        ><button id="full" aria-label="Fullscreen">⛶</button>
+      </div>
+      <aside id="leftName"></aside>
+      <aside id="rightName"></aside>
+      <header>
+        <div>
+          <small>LUCKNOW　★　FIGHT CLUB</small>
+          <h1>GULLY <em>RUSH</em></h1>
+        </div>
+        <div id="ref">
+          <i class="face dog"></i>
+          <div>
+            <small>REFEREE　 /　 SHERU BHAI</small><b>First to two wins!</b>
+          </div>
+        </div>
+      </header>
+      <nav>
+        <button id="p1"></button><button id="p2"></button><span></span
+        ><button id="mode">VS CPU</button><button id="help">Controls</button>
+      </nav>
+      <section id="cards"></section>
+      <section id="options">
+        <div>
+          <small>ARENA</small>
+          <div id="maps">
+            <button>Patang Heights</button><button>Metro 09</button>
+          </div>
+        </div>
+        <div id="levels">
+          <small>DIFFICULTY</small>
+          <div>
+            <button>Easy</button><button>Normal</button><button>Hard</button>
+          </div>
+        </div>
+      </section>
+      <section id="launch">
+        <button id="practice">Practice</button>
+        <button id="online">Play with a friend</button
+        ><button id="go">FIGHT　▶</button>
+      </section>
+      <footer>
+        <span
+          >Round 1 loser enters <strong>EXCITED MODE</strong> for the rest of
+          the match.</span
+        ><span>BY UTSAV SINGH</span>
+      </footer>
+    </main>
+    <section id="hud" hidden>
+      <div class="bar"></div>
+      <div id="clock"></div>
+      <div class="bar right"></div>
+    </section>
+    <div id="powerCard" hidden>
+      <i class="face"></i>
+      <div><small></small><b></b></div>
+    </div>
+    <div id="dialogue" hidden></div>
+    <div id="decision" hidden><small>SHERU BHAI KA FAISLA</small><b></b></div>
+    <div id="counter"></div>
+    <div id="call"></div>
+    <div id="event"></div>
+    <div id="tips" hidden>
+      A S　PUNCH　　Z X　KICK　　G　GRAB　　SPACE　SUPER
+    </div>
+    <div id="pad" hidden>
+      <div id="quickPairs"></div>
+      <div id="stick"><i></i></div>
+      <div id="buttons">
+        <button data-k="g">Grab</button><button data-k="l">Super</button>
+        <button class="skill" data-k="e">E<small>Special 1</small></button
+        ><button class="skill" data-k="r">R<small>Special 2</small></button>
+        <button data-k="a">A<small>Jab</small></button
+        ><button data-k="s">S<small>Cross</small></button>
+        <button data-k="z">Z<small>Kick</small></button
+        ><button data-k="x">X<small>Heavy</small></button>
+      </div>
+    </div>
+    <button hidden id="pause" aria-label="Pause or leave match">II</button>
+    <dialog id="box"><div id="inner"></div></dialog>
+    <script>
+      window.startupGuard = setTimeout(() => {
+        const status = document.querySelector("#loadStatus");
+        if (status) status.textContent = "Check game files and reload";
+      }, 20000);
+    </script>
+    <script src="three.js"></script>
+    <script src="art.js"></script>
+    <script src="peer.js"></script>
+    <script src="scene.js"></script>
+    <script src="arena.js"></script>
+    <script src="voices.js"></script>
+    <script src="game.js"></script>
+    <script src="club.js"></script>
+    <script src="combos.js"></script>
+    <script src="rooms.js"></script>
+  </body>
+</html>

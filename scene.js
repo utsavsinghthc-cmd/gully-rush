@@ -1,0 +1,1858 @@
+const T = THREE,
+  pi = Math.PI,
+  sin = Math.sin,
+  cos = Math.cos,
+  clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const scene = new T.Scene(),
+  cam = new T.PerspectiveCamera(40, 1, 0.1, 110);
+let renderer,
+  stage,
+  actors = [],
+  ref,
+  train,
+  kites = [],
+  sparks = [],
+  shake = 0;
+const unit = new T.SphereGeometry(1, 22, 16),
+  taper = new T.CylinderGeometry(1, 0.78, 1, 16),
+  cube = new T.BoxGeometry(),
+  rod = new T.CylinderGeometry(1, 1, 1, 10),
+  mats = {};
+function group(p, x = 0, y = 0, z = 0) {
+  let o = new T.Group();
+  p.add(o);
+  o.position.set(x, y, z);
+  return o;
+}
+function shape(p, g, c, x, y, z, a, b, d) {
+  let mat = (mats[c] ??= c.startsWith("!")
+    ? new T.MeshBasicMaterial({ color: c.slice(1) })
+    : new T.MeshStandardMaterial({ color: c, roughness: 0.74 }));
+  let o = new T.Mesh(g, mat);
+  o.position.set(x, y, z);
+  o.scale.set(a, b, d);
+  p.add(o);
+  return o;
+}
+const ball = (p, c, x, y, z, a, b = a, d = a) =>
+  shape(p, unit, c, x, y, z, a, b, d);
+const rect = (p, c, x, y, z, a, b, d) => shape(p, cube, c, x, y, z, a, b, d);
+const v = (...args) => new T.Vector3(...args);
+function link(o, a, b) {
+  let delta = b.clone().sub(a);
+  o.position.lerpVectors(a, b, 0.5);
+  o.scale.y = delta.length();
+  o.quaternion.setFromUnitVectors(v(0, 1, 0), delta.normalize());
+}
+function stick(p, c, a, b, r) {
+  let o = shape(p, rod, c, 0, 0, 0, r, 1, r);
+  link(o, v(...a), v(...b));
+  return o;
+}
+const black = "#151323",
+  hair = "#201a24",
+  white = "#fff6dc",
+  gold = "!#ffce2c";
+function shadow(p, size) {
+  const o = new T.Mesh(
+    quad,
+    new T.MeshBasicMaterial({
+      map: softMap,
+      color: 0x090518,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.85,
+    }),
+  );
+  o.rotation.x = -pi / 2;
+  o.scale.set(size * 2.68, size * 1.14, 1);
+  o.position.y = 0.012;
+  p.add(o);
+  return o;
+}
+// The painted portrait is the UV skin of a convex face, with a closed dark back.
+// Pairs give the two silhouette edges at successive heights in the atlas.
+let faceAtlas;
+const atlasReady = new Promise((resolve, reject) => {
+  faceAtlas = new T.TextureLoader().load(
+    portraitURL,
+    resolve,
+    undefined,
+    reject,
+  );
+});
+faceAtlas.colorSpace = T.SRGBColorSpace;
+faceAtlas.anisotropy = 4;
+const portraitMat = new T.MeshStandardMaterial({
+  roughness: 0.94,
+  emissiveMap: faceAtlas,
+  emissive: 0xffffff,
+  emissiveIntensity: 0.39,
+  color: 0xcccccc,
+  vertexColors: true,
+  map: faceAtlas,
+  side: T.DoubleSide,
+});
+const profiles = [
+  [
+    [6, 183, 275],
+    [28, 130, 319],
+    [65, 95, 350],
+    [112, 78, 366],
+    [159, 82, 363],
+    [193, 96, 352],
+    [220, 82, 367],
+    [266, 93, 353],
+    [297, 108, 338],
+    [335, 121, 325],
+    [373, 159, 290],
+    [392, 199, 251],
+  ],
+  [
+    [9, 172, 299],
+    [25, 127, 324],
+    [60, 92, 337],
+    [104, 89, 351],
+    [151, 97, 355],
+    [188, 104, 348],
+    [220, 92, 360],
+    [261, 100, 350],
+    [294, 112, 339],
+    [325, 119, 328],
+    [371, 163, 284],
+    [391, 201, 248],
+  ],
+  [
+    [12, 188, 266],
+    [31, 139, 305],
+    [65, 101, 342],
+    [109, 84, 362],
+    [145, 89, 359],
+    [185, 99, 350],
+    [210, 84, 366],
+    [262, 96, 352],
+    [300, 110, 339],
+    [343, 124, 322],
+    [367, 154, 295],
+    [392, 202, 249],
+  ],
+];
+const skulls = new Map();
+function sculpt(id, hot) {
+  let key = id + 3 * Number(hot);
+  if (skulls.has(key)) return skulls.get(key);
+  let pos = [],
+    uv = [],
+    tri = [],
+    rows = profiles[id],
+    cols = 36,
+    shades = [];
+  // Extra contour rings keep the mouth and eyelids independent of the cheeks.
+  const eyes = [218, 221, 202][id],
+    lip = hot ? [322, 320, 312][id] : [317, 331, 300][id];
+  const extra = [
+    eyes - 32,
+    eyes - 14,
+    eyes,
+    eyes + 12,
+    eyes + 31,
+    lip - 21,
+    lip - 7,
+    lip + 6,
+    lip + 18,
+    lip + 32,
+  ];
+  const detailed = rows.slice();
+  for (const y of extra) {
+    const i = rows.findIndex((row) => row[0] >= y);
+    if (i < 1 || rows[i][0] === y) continue;
+    const k = (y - rows[i - 1][0]) / (rows[i][0] - rows[i - 1][0]);
+    detailed.push([
+      y,
+      ...[1, 2].map((n) => T.MathUtils.lerp(rows[i - 1][n], rows[i][n], k)),
+    ]);
+  }
+  const jaw = [],
+    blink = [];
+  detailed
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([y, left, right], j) => {
+      for (let k = 0; k <= cols; k++) {
+        let u = k / cols,
+          x = left + 5 + u * (right - left - 10);
+        let z =
+          Math.sqrt(Math.max(0, 1 - ((y - 199) / 200) ** 2)) *
+          Math.sqrt(4 * u * (1 - u));
+        let nose =
+          0.07 * Math.exp(-(((x - 222) / 32) ** 2 + ((y - 252) / 48) ** 2));
+        pos.push(
+          (x - 222) * 0.00345,
+          (208 - y) * 0.00352,
+          0.012 + 0.39 * z + nose,
+        );
+        const light =
+          (0.67 + 0.33 * Math.pow(4 * u * (1 - u), 0.48)) *
+          (1 - 0.43 * T.MathUtils.smoothstep(y, 331, 394));
+        const mouth =
+          Math.exp(-(((x - 222) / 81) ** 2)) *
+          T.MathUtils.smoothstep(y, lip - 8, lip + 18);
+        const eyelid = Math.exp(
+          -(((Math.abs(x - 222) - 71) / 52) ** 2 + ((y - eyes) / 22) ** 2),
+        );
+        const articulation = Math.exp(
+          -(((x - 222) / 65) ** 2 + ((y - lip - 9) / 13) ** 2),
+        );
+        jaw.push(
+          -0.00024 * (x - 222) * articulation,
+          -mouth * (hot ? 0.061 : 0.048) - 0.023 * articulation,
+          0.021 * mouth,
+        );
+        blink.push(0, (y - eyes) * 0.00345 * eyelid, 0);
+        shades.push(light, light, light);
+        uv.push((id + x / 443.5) / 4, 1 - (Number(hot) + y / 443.5) / 2);
+        let a = j * (cols + 1) + k;
+        if (j && k)
+          tri.push(a - cols - 2, a - 1, a, a - cols - 2, a, a - cols - 1);
+      }
+    });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(tri);
+  geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
+  geo.computeVertexNormals();
+  geo.morphTargetsRelative = true;
+  geo.morphAttributes.position = [jaw, blink].map(
+    (array) => new T.Float32BufferAttribute(array, 3),
+  );
+  skulls.set(key, geo);
+  return geo;
+}
+
+const haloGeo = new T.TorusGeometry(1, 0.043, 6, 40);
+function signature(root, id) {
+  let rig = group(root);
+  if (id === 0) {
+    for (let k = 0; k < 4; k++)
+      shape(rig, haloGeo, k % 2 ? "!#ff5130" : "!#ffe174", 0, 0, 0, 1, 1, 1);
+  } else if (id === 1) {
+    for (let k = 0; k < 26; k++)
+      stick(rig, k % 3 ? "!#3affca" : "!#ffffff", [0, 0, 0], [1, 1, 0], 0.024);
+  } else {
+    for (let k = 0; k < 3; k++)
+      shape(
+        rig,
+        haloGeo,
+        k % 2 ? "!#55beff" : "!#f5faff",
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+      ).rotation.x = pi * 0.5;
+    for (let k = 0; k < 12; k++)
+      rect(rig, k % 2 ? "!#60e2ff" : "!#275aff", 0, 0, 0, 0.075, 0.5, 0.06);
+  }
+  return rig;
+}
+function cast(rig, id, u) {
+  let thrust = T.MathUtils.smoothstep(u, 0.1, 0.45);
+  let fade = 1 - T.MathUtils.smoothstep(u, 0.54, 0.92);
+  rig.visible = u > 0 && u < 0.92;
+  if (!rig.visible) return;
+  if (id === 0) {
+    rig.children.forEach((o, k) => {
+      let size = 0.04 + fade * (0.46 + 0.18 * sin(u * 15 + k));
+      o.position.set(0.68 + thrust * (2.18 - 0.42 * k), 1.76, 0.26);
+      o.rotation.y = 0.95 + 0.25 * sin(u * 9 + k);
+      o.rotation.z = u * 5;
+      o.scale.set(size, size, size);
+    });
+  } else if (id === 1) {
+    const point = (i, l) =>
+      v(
+        -1.55 + i * 0.253 + (thrust - 0.7) * 0.75,
+        1.39 +
+          l * 0.48 +
+          0.21 * sin(i * 13.8 + u * 34 + l) +
+          0.093 * cos(i * 7),
+        0.21,
+      );
+    rig.children.forEach((o, k) => {
+      const l = k % 2,
+        i = Math.floor(k / 2);
+      link(o, point(i, l), point(i + 1, l));
+      o.scale.x = o.scale.z = 0.027 * fade;
+    });
+  } else {
+    let wave = T.MathUtils.smoothstep(u, 0.245, 0.77);
+    rig.children.forEach((o, k) => {
+      if (k < 3) {
+        o.position.set(1.36, 0.06 + k * 0.082, 0);
+        o.scale.setScalar(0.04 + wave * (2.06 - k * 0.26) * fade);
+      } else {
+        let rise = sin(wave * pi) * (0.32 + 0.41 * Math.abs(sin(k * 1.23)));
+        o.position.set(1.36 + (k - 8.5) * wave * 0.335, rise, 0.24 * sin(k));
+        o.rotation.z = -(k - 8.5) * 0.075;
+        o.scale.y = 0.017 + rise * 1.25;
+      }
+    });
+  }
+}
+
+// A tapered ribbon follows the actual striking joint over the last 110 ms.
+function makeTrail(parent, id) {
+  const g = new T.BufferGeometry(),
+    idx = [];
+  g.setAttribute(
+    "position",
+    new T.BufferAttribute(new Float32Array(72), 3).setUsage(T.DynamicDrawUsage),
+  );
+  for (let i = 2; i < 24; i += 2) idx.push(i - 2, i - 1, i, i - 1, i + 1, i);
+  g.setIndex(idx);
+  g.userData.batched = true;
+  let obj = new T.Mesh(
+    g,
+    new T.MeshBasicMaterial({
+      color: [0xffad3d, 0x57ffce, 0x69c7ff][id],
+      side: T.DoubleSide,
+      transparent: true,
+      opacity: 0.74,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  obj.visible = false;
+  obj.frustumCulled = false;
+  parent.add(obj);
+  return { obj, points: [] };
+}
+function trace(a, f, t) {
+  const { obj, points } = a.trail;
+  const action = f.act;
+  if (!prefs.motion || t < (a.trail.last || 0)) points.length = 0;
+  a.trail.last = t;
+  while (points.length && t - points[0].t > 0.11) points.shift();
+  if (
+    prefs.motion &&
+    action &&
+    action.type !== "grab" &&
+    action.time / action.duration < action.frame + 0.19
+  ) {
+    const foot = ["kick", "sweep"].includes(action.type);
+    const node = foot ? a.limbs[1].foot : a.limbs[f.alt ? 0 : 1].hand;
+    const pt = node.getWorldPosition(v());
+    if (a.trail.node !== node) {
+      points.length = 0;
+      a.trail.node = node;
+    }
+    if (!points.length || pt.distanceToSquared(points.at(-1).pt) > 0.0004)
+      points.push({ pt, t });
+  }
+  if (points.length > 12) points.shift();
+  obj.visible = points.length > 1;
+  if (!obj.visible) return;
+  const pos = obj.geometry.attributes.position;
+  points.forEach(({ pt, t: stamp }, i) => {
+    const tangent = points[Math.min(i + 1, points.length - 1)].pt
+      .clone()
+      .sub(points[Math.max(i - 1, 0)].pt);
+    const width = (0.112 * (1 - (t - stamp) / 0.11) * (i + 1)) / points.length;
+    const side = v(-tangent.y, tangent.x, 0).normalize().multiplyScalar(width);
+    pos.setXYZ(2 * i, pt.x + side.x, pt.y + side.y, 0.41);
+    pos.setXYZ(2 * i + 1, pt.x - side.x, pt.y - side.y, 0.41);
+  });
+  pos.needsUpdate = true;
+  obj.geometry.setDrawRange(0, (points.length - 1) * 6);
+}
+// Elliptical sections keep the collar seated on a tapered torso.
+function cut(p, color, rows) {
+  const vs = [],
+    idx = [],
+    segments = 28;
+  rows.forEach(([y, rx, rz, offset = 0], j) => {
+    for (let i = 0; i < segments; i++) {
+      const a = (2 * pi * i) / segments;
+      vs.push(rx * sin(a), y, rz * cos(a) + offset);
+      const k = j * segments + i,
+        r = j * segments + ((i + 1) % segments);
+      if (j) idx.push(k - segments, r - segments, k, k, r - segments, r);
+    }
+  });
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(vs, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return shape(p, g, color, 0, 0, 0, 1, 1, 1);
+}
+function fighter(id) {
+  const root = group(stage),
+    body = group(root),
+    head = group(body, 0, 1.098, 0),
+    limbs = [];
+  const coat = ["#b02040", "#128061", "#242841"][id],
+    glove = ["#ff3941", "#1ae097", "#397cff"][id],
+    skin = ["#b96845", "#cb8055", "#ce8151"][id];
+  let jacket = group(body);
+  jacket.rotation.y = 0.62;
+  const build = [1, 0.975, 1.055][id];
+  const trim = ["#68112a", "#093d39", "#111328"][id];
+  const accent = [glove, "#adff59", "#f8b53a"][id];
+  jacket.scale.x = build;
+  cut(jacket, coat, [
+    [0.03, 0.31, 0.25],
+    [0.16, 0.345, 0.28],
+    [0.21, 0.36, 0.289],
+    [0.25, 0.349, 0.28],
+    [0.44, 0.391, 0.31],
+    [0.61, 0.444, 0.342],
+    [0.721, 0.477, 0.313],
+    [0.789, 0.42, 0.267],
+    [0.846, 0.255, 0.203],
+    [0.85, 0.05, 0.05],
+  ]);
+  ball(jacket, black, 0, 0.025, 0, 0.34, 0.165, 0.272);
+  cut(jacket, trim, [
+    [0.035, 0.329, 0.271],
+    [0.12, 0.352, 0.288],
+    [0.15, 0.353, 0.287],
+  ]);
+  cut(jacket, accent, [
+    [0.11, 0.354, 0.289],
+    [0.132, 0.354, 0.29],
+  ]);
+  // Shadowed throat, neckline and raised asymmetric lapels.
+  // Vertex shading blends the jaw shadow into the lighter throat.
+  const neck = cut(body, skin, [
+    [0.75, 0.197, 0.17, 0.033],
+    [0.849, 0.179, 0.181, 0.041],
+    [0.91, 0.165, 0.155, 0.016],
+    [0.958, 0.146, 0.126, -0.006],
+    [1.025, 0.143, 0.117, -0.014],
+    [1.11, 0.158, 0.124, -0.014],
+  ]);
+  const neckTint = [];
+  for (const value of [0.53, 0.82, 0.68, 0.35, 0.21, 0.16]) {
+    for (let j = 0; j < 28; j++)
+      neckTint.push(value, value * 0.9, value * 0.85);
+  }
+  neck.geometry.setAttribute(
+    "color",
+    new T.Float32BufferAttribute(neckTint, 3),
+  );
+  neck.geometry.userData.batched = true;
+  const tintKey = "neck" + id;
+  neck.material = mats[tintKey] ??= new T.MeshStandardMaterial({
+    color: skin,
+    vertexColors: true,
+    roughness: 0.9,
+  });
+  cut(jacket, trim, [
+    [0.71, 0.307, 0.259],
+    [0.79, 0.298, 0.241],
+    [0.815, 0.272, 0.221],
+    [0.823, 0.166, 0.17],
+  ]);
+  ball(jacket, black, 0, 0.742, 0.26, 0.175, 0.104, 0.062);
+  for (const side of [-1, 1]) {
+    const lapel = ball(
+      jacket,
+      id === 2 ? black : coat,
+      side * 0.205,
+      0.79,
+      0.13,
+      0.115,
+      0.172,
+      0.143,
+    );
+    lapel.rotation.z = -side * 0.38;
+    stick(jacket, trim, [0, 0.56, 0.331], [side * 0.216, 0.892, 0.211], 0.049);
+    stick(
+      jacket,
+      accent,
+      [0, 0.558, 0.365],
+      [side * 0.22, 0.895, 0.245],
+      0.016,
+    );
+    stick(
+      jacket,
+      trim,
+      [side * 0.29, 0.16, 0.17],
+      [side * 0.39, 0.58, 0.161],
+      0.038,
+    );
+    for (let n = 0; n < 3; n++)
+      stick(
+        jacket,
+        trim,
+        [side * 0.13, 0.205 + 0.045 * n, 0.27],
+        [side * 0.287, 0.25 + 0.043 * n, 0.174],
+        0.009,
+      );
+  }
+  const zip = [
+    [0, 0.137, 0.287],
+    [0, 0.45, 0.314],
+    [0, 0.59, 0.349],
+  ];
+  for (let i = 0; i < 2; i++) {
+    stick(jacket, black, zip[i], zip[i + 1], 0.031);
+    stick(
+      jacket,
+      "#d9bda0",
+      zip[i].map((q, j) => (j === 2 ? q + 0.029 : q)),
+      zip[i + 1].map((q, j) => (j === 2 ? q + 0.029 : q)),
+      0.008,
+    );
+  }
+  for (let j = 0; j < 9; j++)
+    rect(
+      jacket,
+      white,
+      0,
+      0.165 + 0.046 * j,
+      0.321 + 0.0044 * j,
+      0.029,
+      0.006,
+      0.01,
+    );
+  for (let k of [-1, 1]) {
+    stick(
+      jacket,
+      black,
+      [k * 0.21, 0.18, 0.25],
+      [k * 0.306, 0.287, 0.21],
+      0.021,
+    );
+    stick(
+      jacket,
+      white,
+      [k * 0.21, 0.185, 0.262],
+      [k * 0.298, 0.28, 0.222],
+      0.009,
+    );
+  }
+  ball(jacket, white, -0.214, 0.484, 0.256, 0.082, 0.082, 0.031);
+  ball(jacket, glove, -0.214, 0.484, 0.27, 0.064, 0.064, 0.029);
+  rect(jacket, white, -0.214, 0.484, 0.297, 0.071, 0.022, 0.015).rotation.z =
+    0.67;
+  rect(jacket, gold, 0, 0.336, 0.341, 0.04, 0.079, 0.016);
+
+  head.scale.set(0.652, 0.581, 0.653).multiplyScalar(build);
+  const face = new T.Mesh(sculpt(id, false), portraitMat);
+  head.add(face);
+  ball(head, "#221921", 0, 0.043, -0.053, 0.431, 0.613, 0.35);
+  ball(head, "#2a1820", 0, -0.32, -0.019, 0.335, 0.293, 0.214);
+  for (const sign of [-1, 1]) {
+    ball(head, skin, sign * 0.427, -0.085, -0.016, 0.056, 0.125, 0.069);
+    ball(head, "#743529", sign * 0.439, -0.092, 0.029, 0.031, 0.081, 0.025);
+  }
+  ball(head, hair, 0, 0.366, -0.03, 0.47, 0.325, 0.323);
+  for (let s of [-1, 1]) {
+    const sleeve = garment(body, coat, accent, true),
+      trouser = garment(body, "#232139", accent, false);
+    let hand = group(body);
+    let cuff = ball(body, black, 0, 0, 0, 0.149, 0.11, 0.146);
+    let tape = ball(body, white, 0, 0, 0, 0.146, 0.035, 0.15);
+    let band = ball(body, glove, 0, 0, 0, 0.151, 0.056, 0.15);
+    for (let j = -1; j < 3; j++)
+      ball(hand, glove, 0.134, (j - 0.5) * 0.061, 0.077, 0.052, 0.045, 0.072);
+
+    ball(hand, glove, 0, 0, 0, 0.2, 0.195, 0.177);
+    ball(hand, glove, 0.052, -0.082, 0.118, 0.093);
+    rect(hand, white, -0.09, 0, 0.147, 0.058, 0.204, 0.028);
+    let foot = group(body);
+    ball(foot, black, 0.05, 0, 0, 0.256, 0.139, 0.158);
+    rect(foot, white, 0.05, -0.073, 0, 0.457, 0.071, 0.267);
+    rect(foot, glove, 0.08, 0.026, 0.15, 0.18, 0.04, 0.018);
+    for (let k = 0; k < 3; k++)
+      rect(
+        foot,
+        white,
+        0.056 + k * 0.038,
+        0.077,
+        0.097,
+        0.021,
+        0.024,
+        0.105,
+      ).rotation.z = -0.19;
+    const shinBand = shape(body, rod, trim, 0, 0, 0, 0.125, 0.068, 0.125);
+    const shinEdge = shape(body, rod, accent, 0, 0, 0, 0.125, 0.018, 0.125);
+    limbs.push({
+      sleeve,
+      trouser,
+      shinBand,
+      shinEdge,
+      cuff,
+      tape,
+      band,
+      s,
+      hand,
+      foot,
+    });
+  }
+  // Merge fixed details without losing the individual animated joints.
+  // Signature piping, cuffs and boot detail.
+  for (const side of [-1, 1]) {
+    for (let line = 0; line <= id; line++)
+      stick(
+        jacket,
+        id === 2 ? gold : white,
+        [side * (0.19 + line * 0.045), 0.56, 0.251],
+        [side * (0.285 + line * 0.038), 0.696, 0.139],
+        0.012,
+      );
+    stick(
+      jacket,
+      glove,
+      [side * 0.12, 0.13, 0.29],
+      [side * 0.32, 0.225, 0.16],
+      0.016,
+    );
+  }
+  for (const l of limbs) {
+    ball(l.foot, glove, -0.076, 0.091, 0, 0.135, 0.067, 0.15);
+    for (let j = 0; j < 2; j++)
+      rect(
+        l.foot,
+        white,
+        0.015 + j * 0.045,
+        0.065,
+        0.144,
+        0.023,
+        0.083,
+        0.02,
+      ).rotation.z = -0.44;
+    ball(l.hand, black, -0.032, 0.012, 0.161, 0.066, 0.065, 0.021);
+    rect(
+      l.hand,
+      id === 2 ? gold : white,
+      -0.032,
+      0.01,
+      0.184,
+      0.068,
+      0.019,
+      0.012,
+    ).rotation.z = 0.65;
+  }
+  for (const l of limbs) {
+    // Padded glove rolls, contrasting welt, boot laces and ankle support.
+    ball(l.hand, trim, -0.106, -0.024, 0, 0.124, 0.168, 0.149);
+    for (let n = 0; n < 3; n++)
+      stick(
+        l.hand,
+        trim,
+        [0.104, 0.092 - 0.055 * n, 0.15],
+        [0.151, 0.089 - 0.055 * n, 0.113],
+        0.007,
+      );
+    stick(l.hand, accent, [-0.113, 0.137, 0.088], [0.057, 0.131, 0.099], 0.012);
+    ball(l.foot, trim, -0.071, 0.115, 0, 0.142, 0.119, 0.136);
+    for (let n = 0; n < 3; n++)
+      stick(
+        l.foot,
+        white,
+        [0.015 + 0.045 * n, 0.139 - 0.012 * n, -0.071],
+        [0.047 + 0.045 * n, 0.142 - 0.012 * n, 0.071],
+        0.009,
+      );
+  }
+  // Raised collar welt, twin shoulder stripes and panel stitching.
+  for (const side of [-1, 1]) {
+    for (const k of [0, 1]) {
+      const x = 0.27 + k * 0.045;
+      stick(
+        jacket,
+        k ? trim : accent,
+        [side * x, 0.772, 0.183],
+        [side * (x + 0.096), 0.681, 0.2],
+        0.014,
+      );
+    }
+    for (let j = 0; j < 6; j++) {
+      const u = j / 6;
+      stick(
+        jacket,
+        "#e2bea4",
+        [side * (0.025 + u * 0.179), 0.578 + 0.277 * u, 0.364 - 0.102 * u],
+        [side * (0.037 + u * 0.179), 0.595 + 0.277 * u, 0.357 - 0.102 * u],
+        0.005,
+      );
+    }
+  }
+  ball(jacket, trim, 0, 0.808, -0.093, 0.319, 0.137, 0.18);
+  // Embroidered rank bars and a wide high collar following the shoulders.
+  for (let k = 0; k <= id; k++) {
+    rect(
+      jacket,
+      accent,
+      0.19,
+      0.515 + k * 0.043,
+      0.29,
+      0.123,
+      0.019,
+      0.022,
+    ).rotation.z = 0.18;
+  }
+  for (let side of [-1, 1]) {
+    stick(
+      jacket,
+      trim,
+      [side * 0.274, 0.797, 0.07],
+      [side * 0.412, 0.742, 0.015],
+      0.049,
+    );
+    stick(
+      jacket,
+      accent,
+      [side * 0.282, 0.837, 0.082],
+      [side * 0.41, 0.783, 0.024],
+      0.017,
+    );
+  }
+  batch(jacket);
+  for (const l of limbs) {
+    batch(l.foot);
+    batch(l.hand);
+  }
+  let fx = group(body);
+  for (let i = 0; i < 9; i++) {
+    let flash = ball(
+      fx,
+      ["!#ff453d", "!#32ffbe", "!#3b9cff"][id],
+      0,
+      0,
+      0,
+      0.2,
+      0.05,
+      0.06,
+    );
+    flash.rotation.z = (i * pi) / 9;
+  }
+  let aura = group(body);
+  for (let i = 0; i < 13; i++) ball(aura, gold, 0, 0, 0, 0.017, 0.105, 0.017);
+  return {
+    build,
+    jacket,
+    trail: makeTrail(stage, id),
+    signature: signature(root, id),
+    artPlane: makeArtPlane(root),
+    fx,
+    root,
+    body,
+    head,
+    face,
+    limbs,
+    aura,
+    shadow: shadow(stage, 0.87),
+  };
+}
+function pose(a, f, t) {
+  let { root, body, head, face, limbs, aura } = a;
+  let act = f.act?.type,
+    u = act ? clamp(f.act.time / f.act.duration) : 0;
+  let frame = f.act?.frame || 0.35;
+  const power = f.act?.skill !== undefined || act === "super";
+  const strike = T.MathUtils.smoothstep(
+    u,
+    power ? frame - 0.158 : 0.068,
+    frame,
+  );
+  const follow = T.MathUtils.smoothstep(
+    u,
+    frame + (power ? 0.016 : 0.036),
+    power ? Math.min(0.991, frame + 0.29) : 0.974,
+  );
+  const gathered = power ? sin(pi * clamp(u / frame)) : 0;
+  let hit = strike * (1 - follow),
+    kick = act === "kick" || act === "sweep",
+    swing = act === "punch" || act === "super" || act === "grab";
+  const impact = clamp((t - (f.impact ?? -1)) / 0.45);
+  const falling = f.down > 0 && !f.win;
+  let down = falling
+      ? phase === "result" || phase === "end"
+        ? T.MathUtils.smoothstep(impact, 0, 0.63)
+        : T.MathUtils.smoothstep(impact, 0, 0.42) *
+          (1 - T.MathUtils.smoothstep(impact, 0.55, 0.91))
+      : 0,
+    low = f.low || act === "sweep",
+    walk = (f.gait || 0) * sin(f.stride || 0);
+  const code = f.act?.code,
+    upper = code === "u",
+    kneeDrive = code === "k",
+    high = code === "h",
+    shin = code === "l",
+    guard = f.guard || 0;
+  const idle = phase === "menu";
+  const rhythm = t * [4.6, 6.9, 3.7][f.id];
+  a.jacket.rotation.y =
+    [0.61, 0.68, 0.47][f.id] +
+    0.052 * sin(rhythm) +
+    0.15 * walk +
+    (swing ? (f.alt ? 0.35 : -0.23) * hit : 0.09 * windValue(u, frame));
+  function windValue(x, y) {
+    return sin(pi * clamp(x / (y * 0.7)));
+  }
+  let recoil = (f.push || 0) * (1 - T.MathUtils.smoothstep(impact, 0, 0.36));
+  root.position.set(
+    f.x + recoil * f.dir,
+    f.y + (falling ? 0.25 * sin(impact * pi) : 0),
+    0,
+  );
+  root.rotation.y = 0;
+  root.scale.x = f.dir;
+  a.shadow.position.x = root.position.x;
+  a.shadow.material.opacity = 0.92 / (1 + f.y * 1.7);
+  a.shadow.scale.x = (2.4 + 0.45 * down) * a.build;
+  let h =
+    1.115 +
+    [0.025, 0.04, 0.017][f.id] * sin(rhythm + f.id) -
+    0.4 * (act === "sweep" ? 1 : f.duck || 0) -
+    0.086 * Math.abs(walk) -
+    0.08 * guard -
+    down * 0.65;
+  if (upper) h += 0.14 * hit;
+  body.position.y = h;
+  body.rotation.z =
+    down * 1.49 +
+    (f.stun > 0 ? 0.24 * (1 - impact) : 0) +
+    (kick ? 0.26 : swing ? -0.19 : 0) * hit;
+  let breath = sin(t * (f.hot ? 9 : 5) + f.id),
+    wind = sin(pi * clamp(u / (frame * 0.64)));
+  body.position.x =
+    0.024 * breath + (swing ? 0.176 : 0.065) * hit - 0.068 * wind;
+  body.rotation.z += 0.023 * breath + 0.1 * wind;
+  head.rotation.y =
+    (f.win ? 0.035 : 0.46) + 0.065 * breath + 0.21 * hit - 0.23 * wind;
+  head.rotation.x = (f.block ? 0.16 : 0.045) + 0.044 * cos(t * 6) - 0.16 * hit;
+  head.rotation.z = 0.035 * sin(t * 5) + (f.stun > 0 ? 0.22 : 0);
+  face.geometry = sculpt(
+    f.id,
+    !!(f.hot || f.win || act === "super" || f.act?.skill !== undefined),
+  );
+  const volume = mouthLevel(f.id);
+  const blinking = Math.max(
+    0,
+    1 - Math.abs(((t + f.id * 0.83) % 3.62) - 1.81) * 10,
+  );
+  face.morphTargetInfluences[0] = volume;
+  face.morphTargetInfluences[1] = f.stun ? 0.6 : blinking;
+  head.rotation.x += volume * 0.057;
+  head.rotation.z += volume * 0.021 * (f.id === 1 ? -1 : 1);
+  // Each fighter sets up the blow differently before the final acceleration.
+  if (power) {
+    const beat = sin(5 * u * frame * 8) * gathered;
+    head.rotation.x += 0.07 * gathered + 0.027 * beat;
+    body.rotation.z += [0.09, -0.135, 0.145][f.id] * gathered;
+    body.position.y += 0.018 * beat;
+  }
+  head.rotation.y *= 0.94;
+  // Keep eyes on the opponent, with a brief recoil and return on contact.
+  const flinch = sin(pi * impact) * (1 - impact);
+  if (!f.win && !idle) {
+    head.rotation.y += 0.164 - 0.32 * flinch;
+    head.rotation.x += 0.061 * guard - 0.34 * flinch;
+    head.rotation.z += 0.21 * flinch;
+  }
+  if (f.act?.heavy) body.rotation.z += (kick ? 0.12 : -0.14) * hit;
+  if (upper) body.rotation.z += 0.42 * hit;
+  if (kneeDrive) body.rotation.z -= 0.19 * hit;
+  if (shin) body.rotation.z -= 0.18 * hit;
+  body.rotation.z += 0.055 * walk - 0.075 * guard;
+  if (idle) {
+    a.jacket.rotation.y = 0.026 * sin(rhythm);
+    body.position.x = 0;
+    body.rotation.z = 0;
+    head.rotation.set(
+      0.02 + 0.024 * breath,
+      0.045 * sin(t * 1.4 + f.id),
+      0.012 * breath,
+    );
+  }
+  drawArt(a.artPlane, f, u);
+  if (f.act?.skill !== undefined || act === "super") {
+    const coil = sin(pi * clamp(u / frame)),
+      recover = sin(pi * clamp((u - frame) / (1 - frame)));
+    const twist = [0.21, 0.37, 0.28][f.id];
+    a.jacket.rotation.y += twist * (coil - recover * 0.56);
+    body.position.y -= coil * (f.id === 2 ? 0.15 : 0.075);
+    head.rotation.z += coil * 0.08 - recover * 0.045;
+    body.position.x += 0.07 * recover - 0.064 * coil;
+    body.rotation.z += coil * 0.076 - 0.06 * recover;
+  }
+  if (f.act?.skill !== undefined) {
+    const kind = 2 * f.id + f.act.skill;
+    body.rotation.z += [0.1, 0.22, -0.39, 0.17, 0.12, -0.13][kind] * hit;
+    body.position.y += [0, 0.17, 0.23, 0.11, 0, 0][kind] * hit;
+    a.jacket.rotation.y += (0.25 * wind - 0.29 * hit) * (f.alt ? 1 : -1);
+  }
+  // Apply the final rotation around the neck socket, with the same jaw clearance for every build.
+  head.position.set(0, 0.886 - 0.026 * guard, 0.012);
+  head.position.add(
+    v(0, 0.647 * head.scale.y, 0).applyQuaternion(head.quaternion),
+  );
+  const fxTime =
+    u < frame ? (0.45 * u) / frame : 0.45 + (0.55 * (u - frame)) / (1 - frame);
+  cast(a.signature, f.id, act === "super" ? fxTime : 0);
+  a.fx.visible = act === "super";
+  if (a.fx.visible) {
+    let id = f.id;
+    a.fx.position.set(0.5 + hit * (id === 0 ? 1.68 : 1.04), 0.75, 0.22);
+    a.fx.rotation.z = 8 * u;
+    a.fx.scale.setScalar(hit);
+    a.fx.children.forEach((o, i) => {
+      let angle = (i * 2 * pi) / 9;
+      o.position.set(0.48 * cos(angle), 0.48 * sin(angle), 0);
+      o.rotation.z = angle + (id === 1 ? 1.5 : 0);
+      o.scale.x = id === 2 ? 0.44 : 0.26;
+    });
+    if (id === 2) body.rotation.z += 0.32 * sin(2 * pi * u);
+    if (id === 1) body.rotation.z -= 0.31 * hit;
+  }
+  aura.visible = f.hot || act === "super";
+  aura.children.forEach((o, i) => {
+    o.position.set(
+      0.62 * cos(i * 4 + t * 2),
+      ((i * 0.172 + t * 1.65) % 2.7) - 1,
+      0.55 * sin(i * 4 + t * 2),
+    );
+    o.rotation.z = 0.3 * sin(i + t);
+  });
+  for (let l of limbs) {
+    let s = l.s,
+      front = s === 1,
+      active = act === "grab" || act === "super" || s === (f.alt ? -1 : 1);
+    let shoulder = v(s * 0.365 * a.build, 0.686, 0).applyAxisAngle(
+        v(0, 1, 0),
+        a.jacket.rotation.y,
+      ),
+      wrist = v(
+        [0.425, 0.515, 0.39][f.id] + s * [0.145, 0.205, 0.125][f.id],
+        [0.815, 0.737, 0.72][f.id] + s * [0.045, -0.055, 0.065][f.id],
+        -s * 0.325,
+      );
+    wrist.x += 0.036 * sin(rhythm + s) + walk * 0.067 * s;
+    wrist.y += 0.032 * cos(rhythm + s) + s * 0.024 * walk;
+    if (f.act?.skill !== undefined || act === "super") {
+      const load = sin(pi * clamp(u / frame));
+      wrist.y += load * (0.23 + 0.18 * s);
+      wrist.x -= 0.15 * load;
+      wrist.z -= s * 0.26 * load;
+    }
+    if (power) {
+      const charge = gathered * (1 - hit);
+      if (f.id === 0) wrist.lerp(v(0.48, 0.9 + s * 0.159, -s * 0.167), charge);
+      if (f.id === 1)
+        wrist.lerp(v(0.24 + s * 0.39, 0.69 + s * 0.22, -s * 0.32), charge);
+      if (f.id === 2) wrist.lerp(v(0.11, 1.15, -s * 0.414), charge);
+    }
+    if (swing && active) {
+      wrist.x -= 0.25 * wind;
+      wrist.y += 0.095 * wind;
+    }
+    // Balance through the supporting arm. Tuck the recovering fist to the cheek.
+    if (swing && !active) wrist.lerp(v(0.236, 0.89, 0.31), hit * 0.92);
+    if (kick) {
+      wrist.x -= hit * (front ? 0.34 : 0.68);
+      wrist.y += hit * (front ? 0.08 : -0.29);
+    }
+    if (f.stun > 0) wrist.x -= 0.256;
+    wrist.lerp(v(0.54, 0.96 + s * 0.17, -s * 0.125), guard);
+    if (idle) {
+      wrist.set(
+        s * (0.345 * a.build + 0.017 * breath),
+        0.615 + 0.036 * breath,
+        0.436,
+      );
+    }
+    if (swing && active)
+      wrist.lerp(
+        v(
+          act === "grab" ? 0.96 : f.act?.heavy ? 1.31 : 1.16,
+          (f.act?.heavy ? 0.95 : 0.72) + s * 0.07,
+          -s * 0.11,
+        ),
+        hit,
+      );
+    if (upper && active) {
+      wrist.y += 0.56 * hit - 0.48 * wind;
+      wrist.x -= 0.29 * hit;
+    }
+    if (code === "c" && active) wrist.z += 0.33 * wind;
+    if (act === "super" && f.id === 2) {
+      wrist.y += wind * 0.93 - hit * 0.75;
+      wrist.x += wind * 0.22;
+    }
+    if (act === "grab") {
+      wrist.y += sin(u * pi) * 0.25;
+      wrist.z = s * 0.21;
+    }
+    if (f.win) {
+      const up = T.MathUtils.smoothstep(t - f.victory, 0, 0.4);
+      wrist.lerp(v(0.08 + s * 0.7, 1.53 + 0.115 * sin(t * 10), -s * 0.19), up);
+    }
+    if (down) wrist.lerp(v(-0.35, 0.63, -s * 0.39), down);
+    let elbow = shoulder.clone().lerp(wrist, 0.5);
+    elbow.x -= (s === -1 ? 0.135 : 0.04) * (1 - hit);
+    elbow.y -= 0.348 * (1 - (swing && active ? hit : 0));
+    elbow.z -= s * 0.122;
+    if (idle) elbow.set(s * 0.506 * a.build, 0.29 + 0.024 * breath, 0.125);
+    l.sleeve(shoulder, elbow, wrist);
+    const foreRotation = new T.Quaternion().setFromUnitVectors(
+      v(0, 1, 0),
+      wrist.clone().sub(elbow).normalize(),
+    );
+    for (let [part, at] of [
+      [l.cuff, 0.78],
+      [l.tape, 0.64],
+      [l.band, 0.51],
+    ]) {
+      part.position.lerpVectors(elbow, wrist, at);
+      part.quaternion.copy(foreRotation);
+    }
+    l.hand.rotation.z =
+      0.27 - 0.59 * (active ? hit : 0) + 0.12 * sin(rhythm + s);
+
+    l.hand.position.copy(wrist);
+
+    let hip = v(s * 0.122, 0, -s * 0.15),
+      ankle = v(
+        s * ([0.41, 0.465, 0.49][f.id] + walk * 0.28),
+        -h + 0.12 + Math.max(0, cos(f.stride || 0) * s) * 0.185 * (f.gait || 0),
+        -s * 0.216,
+      );
+    if (f.y > 0) {
+      let tuck = T.MathUtils.smoothstep(f.y, 0, 0.68);
+      ankle.y += tuck * (front ? 0.53 : 0.27);
+      ankle.x -= tuck * 0.17;
+    }
+    if (kick && front)
+      ankle.lerp(
+        v(
+          f.act?.heavy ? 1.55 : 1.32,
+          act === "sweep" ? -0.35 : f.act?.heavy ? 0.78 : 0.28,
+          -0.12,
+        ),
+        hit,
+      );
+    if (kick && front) {
+      ankle.y += 0.384 * wind + 0.28 * gathered * (1 - hit);
+      ankle.x -= 0.14 * wind;
+    }
+    if (!down && !f.y && !(kick && front)) {
+      ankle.x -= body.position.x;
+      ankle.y -= body.position.y - h;
+      ankle.applyAxisAngle(v(0, 0, 1), -body.rotation.z);
+    }
+    if (front && kneeDrive) ankle.lerp(v(0.51, -0.11, -0.15), hit);
+    if (front && high) ankle.y += 0.195 * hit;
+    if (front && shin && act !== "sweep") ankle.y -= 0.87 * hit;
+    if (down) ankle.lerp(v(s * 0.1, -0.95, -s * 0.19), down);
+    let knee = hip.clone().lerp(ankle, 0.5);
+    knee.x += (low ? 0.38 : 0.17) * (1 - (kick && front ? hit : 0));
+    knee.y += kick && front ? hit * 0.25 : 0;
+    if (front && kneeDrive) knee.lerp(v(0.98, 0.39, -0.18), hit);
+    if (idle) {
+      hip.set(s * 0.17 * a.build, 0, 0);
+      ankle.set(s * 0.325 * a.build, -h + 0.12, 0);
+      knee.set(s * 0.286 * a.build, ankle.y * 0.49, 0.145);
+    }
+    l.foot.rotation.y = idle ? -1.57 + s * 0.17 : 0;
+    l.trouser(hip, knee, ankle);
+    const shinRotation = new T.Quaternion().setFromUnitVectors(
+      v(0, 1, 0),
+      ankle.clone().sub(knee).normalize(),
+    );
+    for (const [band, u] of [
+      [l.shinBand, 0.58],
+      [l.shinEdge, 0.64],
+    ]) {
+      band.position.lerpVectors(knee, ankle, u);
+      band.quaternion.copy(shinRotation);
+      band.scale.x = band.scale.z = 0.137;
+    }
+
+    l.foot.position.copy(ankle);
+    l.foot.rotation.z =
+      kick && front ? hit * 0.45 : -body.rotation.z * (1 - down);
+  }
+}
+// Sheru has a canine head on a two-legged referee rig.
+function dog() {
+  const p = group(stage, 0, 0, -2.14),
+    torso = group(p, 0, 1, 0),
+    h = group(torso, 0, 1.04, 0.04);
+  const tan = "#c87b37",
+    skin = "#b66a45",
+    arms = [],
+    legs = [],
+    ears = [],
+    eyes = [];
+  shadow(p, 0.46);
+  ball(torso, black, 0, 0.04, 0, 0.292, 0.19, 0.203);
+  shape(torso, taper, white, 0, 0.437, 0, 0.325, 0.75, 0.22);
+  for (let j = -2; j <= 2; j++) {
+    let theta = j * 0.57;
+    stick(
+      torso,
+      black,
+      [0.25 * sin(theta), 0.086, 0.177 * cos(theta)],
+      [0.328 * sin(theta), 0.787, 0.218 * cos(theta)],
+      0.037,
+    );
+  }
+  ball(torso, black, 0, 0.092, 0, 0.29, 0.064, 0.219);
+  rect(torso, gold, 0, 0.094, 0.22, 0.114, 0.067, 0.02);
+  ball(torso, black, 0, 0.8, 0, 0.209, 0.081, 0.185);
+  for (let s of [-1, 1]) {
+    stick(torso, "#e43639", [s * 0.13, 0.818, 0.184], [0, 0.482, 0.263], 0.018);
+    let arm = group(torso, s * 0.316, 0.706, 0);
+    ball(arm, black, 0, 0, 0, 0.126);
+    shape(arm, taper, white, 0, -0.137, 0, 0.123, 0.29, 0.132);
+    rect(arm, black, 0, -0.145, 0.116, 0.066, 0.29, 0.023);
+    ball(arm, skin, 0, -0.325, 0, 0.093);
+    let fore = group(arm, 0, -0.33, 0);
+    shape(fore, taper, skin, 0, -0.168, 0, 0.089, 0.34, 0.091);
+    shape(fore, rod, black, 0, -0.287, 0, 0.087, 0.097, 0.093);
+    let hand = group(fore, 0, -0.409, 0);
+    ball(hand, skin, 0, 0, 0, 0.093, 0.124, 0.083);
+    ball(hand, skin, -s * 0.072, 0.022, 0.045, 0.046, 0.071, 0.043);
+    for (let i = -1; i < 3; i++)
+      ball(hand, skin, (i - 0.5) * 0.04, -0.084, 0.027, 0.024, 0.058, 0.05);
+    arms.push({ s, arm, fore, hand });
+    let leg = group(p, s * 0.149, 1, 0);
+    leg.rotation.z = s * 0.12;
+    shape(leg, taper, "#222333", 0, -0.245, 0, 0.144, 0.51, 0.152);
+    ball(leg, black, 0, -0.48, 0, 0.126);
+    shape(leg, taper, "#1b1d30", 0, -0.689, 0, 0.126, 0.454, 0.126);
+    let boot = group(leg, 0, -0.904, 0.065);
+    ball(boot, black, 0, 0, 0, 0.125, 0.109, 0.211);
+    rect(boot, white, 0, -0.064, 0, 0.216, 0.041, 0.34);
+    legs.push({ s, leg });
+  }
+  ball(torso, gold, 0, 0.471, 0.27, 0.061);
+  rect(torso, gold, 0.045, 0.482, 0.285, 0.097, 0.04, 0.052);
+  shape(torso, rod, "#241820", 0, 0.85, 0, 0.19, 0.35, 0.174);
+  ball(torso, "#262031", 0, 0.793, 0.008, 0.264, 0.105, 0.23);
+  ball(torso, "#b42424", 0, 0.822, 0.011, 0.233, 0.069, 0.222);
+  ball(h, "#17121c", 0, 0.054, -0.026, 0.271, 0.333, 0.247);
+  const face = refereeFace(h);
+  return { p, torso, h, arms, legs, face };
+}
+function officiate(fs, t, dt, cheer) {
+  const { p, torso, h, arms, legs, face } = ref;
+  const verdict = cheer && score?.[won] === 2;
+  const close = verdict ? T.MathUtils.smoothstep(3.96 - delay, 0.29, 1.42) : 0;
+  ref.close = close;
+  p.position.z = -2.14 + close * 4.15;
+  h.position.y = 1.174 + 0.019 * sin(5 * t);
+  const speakingLevel = mouthLevel(3);
+  face(t, cheer, speakingLevel);
+  const mid = (fs[0].x + fs[1].x) / 2,
+    gap = fs[1].x - fs[0].x;
+  // Move into a clear sightline when fighters clinch.
+  if (gap > 2.43) ref.side = 0;
+  else if (gap < 2.19 && !ref.side) ref.side = mid > 0 ? -1 : 1;
+  let goal = mid + (ref.side || 0) * (1.46 + gap * 0.45) * (1 - close);
+  let dx = goal - p.position.x,
+    walk = clamp(Math.abs(dx) * 2);
+  p.position.x += clamp(dx, -dt * 4, dt * 4);
+  let start = phase === "intro",
+    signal = cheer || start,
+    look = cheer
+      ? fs[0].win
+        ? -1
+        : 1
+      : clamp((mid - p.position.x) * 0.51 + 0.35 * sin(t * 2), -0.8, 0.8);
+  ref.lift = T.MathUtils.damp(ref.lift || 0, signal ? 1 : 0, 9, dt);
+  torso.position.y =
+    1 + 0.024 * sin(5 * t) + walk * 0.039 * Math.abs(sin(t * 10));
+  torso.rotation.y = look * 0.29;
+  h.rotation.set(0.07 * sin(t * 5), look * 0.65, 0.08 * cos(t * 3));
+  h.rotation.y *= 0.51 * (1 - close);
+  torso.rotation.y *= 1 - close;
+  h.rotation.x += close * 0.094 * sin(t * 8) + 0.082 * speakingLevel;
+  for (let { s, leg } of legs) leg.rotation.x = s * 0.47 * sin(t * 12) * walk;
+  for (let { s, arm, fore, hand } of arms) {
+    let lift = cheer && s !== look ? 0 : ref.lift;
+    arm.rotation.z =
+      s * (0.27 + lift * (cheer ? 1.94 : 1.17) + 0.052 * sin(4 * t));
+    arm.rotation.x = -0.16 - walk * s * 0.29 * sin(t * 12);
+    fore.rotation.x = -0.53 - 0.17 * cos(t * 4) + lift * 0.44;
+    fore.rotation.z = s * (lift * 0.46 - 0.11);
+    hand.rotation.z = 0.16 * sin(t * 9);
+  }
+}
+// Batch the stationary architecture by material.
+function batch(parent) {
+  let sets = new Map();
+  for (let o of parent.children) {
+    o.updateMatrix();
+    let g = o.geometry.clone().applyMatrix4(o.matrix);
+    if (!sets.has(o.material))
+      sets.set(o.material, { pos: [], norm: [], idx: [] });
+    let { pos, norm, idx } = sets.get(o.material),
+      offset = pos.length / 3;
+    for (let n of g.index.array) idx.push(n + offset);
+    pos.push(...g.attributes.position.array);
+    norm.push(...g.attributes.normal.array);
+    g.dispose();
+  }
+  parent.clear();
+  sets.forEach(({ pos, norm, idx }, mat) => {
+    let g = new T.BufferGeometry();
+    g.setIndex(idx);
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new T.Float32BufferAttribute(norm, 3));
+    g.userData.batched = true;
+    parent.add(new T.Mesh(g, mat));
+  });
+}
+function arena(n, ids) {
+  if (!renderer) {
+    renderer = new T.WebGLRenderer({
+      canvas: document.querySelector("canvas"),
+      antialias: true,
+      alpha: false,
+    });
+    scene.add(new T.HemisphereLight(0xfff7ef, 0xe0b0ff, 1.72));
+    let key = new T.DirectionalLight(0xffe6ba, 2.15);
+    key.position.set(4, 8, 6);
+    scene.add(key);
+    let rim = new T.DirectionalLight(0x91beff, 3.1);
+    rim.position.set(-4, 3, -5);
+    scene.add(rim);
+  }
+  if (stage) {
+    stage.traverse((o) => {
+      if (o.userData.deck) o.material.dispose();
+      if (o.geometry?.userData.batched) o.geometry.dispose();
+      if (o.geometry === artPlane) o.material.map.dispose();
+      if (o.material?.transparent) o.material.dispose();
+    });
+    scene.remove(stage);
+  }
+  stage = group(scene);
+  sparks = [];
+  train = null;
+  kites = [];
+  shake = 0;
+  const p = group(stage);
+  installSet(n, p);
+  batch(p);
+  actors = ids.map(fighter);
+  ref = dog();
+  resize();
+}
+function resize() {
+  if (!renderer) return;
+  renderer.setPixelRatio(
+    Math.min(
+      devicePixelRatio,
+      prefs.quality === 0 ? 1 : 1.6,
+      [960, 1550, 2200][prefs.quality] / innerWidth,
+    ),
+  );
+  const { clientWidth: w, clientHeight: h } = renderer.domElement;
+  renderer.setSize(w, h, false);
+  cam.aspect = w / h;
+  cam.clearViewOffset();
+  cam.userData.playWidth = 1;
+  // Frame the duel between the thumb zones without moving the hit boxes.
+  if (w > h && $("#select").hidden && $("#buttons").offsetWidth) {
+    const left = $("#stick").getBoundingClientRect().right;
+    const right = $("#buttons").getBoundingClientRect().left;
+    cam.userData.playWidth = Math.max(0.39, (right - left) / w);
+    cam.setViewOffset(w, h, (w - right - left) / 2, 0, w, h);
+  }
+  cam.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+function burst(x, y, c) {
+  shake = prefs.motion ? 0.085 : 0;
+  for (let i = 0; i < (prefs.quality === 0 ? 7 : 14); i++) {
+    let o = ball(stage, i % 2 ? c : "!#fffac1", x, y, 0.59, 0.034, 0.16, 0.034);
+    let a = i * 2.4;
+    o.rotation.z = -a;
+    sparks.push({ o, dx: sin(a) * 5, dy: cos(a) * 5, life: 0.25 });
+  }
+}
+function draw(fs, t, dt, cheer) {
+  presentation(fs);
+  actors.forEach((a, i) => {
+    pose(a, fs[i], t);
+    trace(a, fs[i], t);
+  });
+  officiate(fs, t, dt, cheer);
+  if (train) train.position.x = ((t * 4 + 16) % 56) - 28;
+  kites.forEach((q, i) => {
+    q.position.set(
+      i * 3 - 8 + sin(t + i),
+      3.5 + (i % 3) + 0.4 * cos(t + i),
+      -9,
+    );
+    q.rotation.z = 0.4 * sin(t + i);
+  });
+  sparks = sparks.filter((s) => {
+    s.life -= dt;
+    s.o.position.x += s.dx * dt;
+    s.o.position.y += s.dy * dt;
+    s.o.scale.y = Math.max(0, s.life * 0.76);
+    if (s.life <= 0) stage.remove(s.o);
+    return s.life > 0;
+  });
+  let dist = Math.abs(fs[0].x - fs[1].x),
+    mid = (fs[0].x + fs[1].x) / 2;
+  let z = Math.max(
+    6.9 + dist * 0.21,
+    (dist / 2 + 0.82) / (0.35 * cam.aspect * cam.userData.playWidth),
+    (dist / 2 + (innerHeight >= innerWidth ? 1.08 : 1.55)) /
+      (0.35 * cam.aspect),
+    (Math.max(...fs.map((f) => f.y)) + 1.7) * 3.65,
+  );
+  let cinematic = fs.some((f) => f.act?.type === "super");
+  let target = cinematic
+    ? -0.52
+    : fs.some((f) => f.act?.skill !== undefined)
+      ? -0.28
+      : cheer
+        ? 0.36
+        : 0;
+  ref.zoom = T.MathUtils.damp(ref.zoom || 0, target, 7, dt);
+  if (prefs.motion) {
+    z += ref.zoom;
+    // Ease from establishing shot to fighting distance before controls unlock.
+    if (phase === "intro" && !training)
+      z += 1.45 * T.MathUtils.smoothstep(delay, 0.12, 1.62);
+  }
+  shake *= Math.exp(-dt * 21);
+  ref.mid = T.MathUtils.damp(ref.mid ?? mid, mid, 12, dt);
+  ref.camZ = T.MathUtils.damp(ref.camZ ?? z, z, 14, dt);
+  const focus = prefs.motion ? ref.mid : mid;
+  cam.position.set(
+    focus + shake * sin(t * 166),
+    2.26 + shake,
+    Math.max(z - 0.35, ref.camZ),
+  );
+  cam.lookAt(focus, 1.62, 0);
+  const caster = powerAction(fs);
+  if (caster && prefs.motion) {
+    const u = caster.act.time / caster.act.duration;
+    const track = sin(pi * clamp(u));
+    const closeup = sin(pi * clamp(u / caster.act.frame)) ** 2;
+    const focusX = T.MathUtils.lerp(
+      focus,
+      caster.x + 0.37 * caster.dir,
+      closeup * 0.66,
+    );
+    cam.position.z = T.MathUtils.lerp(
+      cam.position.z,
+      Math.max(5.75, 4.6 / cam.aspect),
+      closeup * 0.83,
+    );
+    cam.position.x += caster.dir * 0.42 * track;
+    cam.position.y -= 0.36 * track;
+    cam.position.z -= 0.35 * track;
+    cam.position.x += focusX - focus;
+    cam.lookAt(focusX, 1.53 + 0.22 * closeup, 0);
+  }
+  if (ref.close) {
+    const p = ref.close;
+    cam.position.lerp(v(ref.p.position.x, 2.05, prefs.motion ? 5.72 : 6.8), p);
+    cam.lookAt(T.MathUtils.lerp(focus, ref.p.position.x, p), 1.62, 2 * p);
+  }
+  cityFrame();
+  renderer.render(scene, cam);
+}
+
+// Translucent world-space effects follow the fighter and camera. The two
+// textures are reused for the whole match. Animation uses replicated hit time.
+const artPlane = new T.PlaneGeometry(6.5, 4.4);
+function makeArtPlane(root) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 650;
+  canvas.height = 440;
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = T.LinearFilter;
+  const mesh = new T.Mesh(
+    artPlane,
+    new T.MeshBasicMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      side: T.DoubleSide,
+    }),
+  );
+  mesh.position.set(1.25, 1.7, 0.18);
+  mesh.visible = false;
+  mesh.renderOrder = 12;
+  root.add(mesh);
+  return mesh;
+}
+function drawArt(rig, f, u) {
+  const a = f.act,
+    skill = a?.skill !== undefined;
+  const finisher = a?.last && a.pair !== undefined;
+  rig.visible = !!(skill || finisher || a?.type === "super");
+  if (!rig.visible) return;
+  const texture = rig.material.map,
+    c = texture.image.getContext("2d");
+  const q = u / a.frame,
+    release = clamp((u - a.frame) / (1 - a.frame)),
+    charge = T.MathUtils.smoothstep(q, 0.08, 1),
+    fade = 1 - T.MathUtils.smoothstep(release, 0.09, 0.87);
+  const kind = 2 * f.id + (a.skill || 0),
+    color = ["#ff4214", "#ff831a", "#00ffa8", "#0cfde4", "#309aff", "#5565ff"][
+      kind
+    ];
+  const light = [
+    "#ffeb71",
+    "#fff6bc",
+    "#afffed",
+    "#82f8ff",
+    "#95edff",
+    "#c2efff",
+  ][kind];
+  const x = Number.isFinite(a.contact)
+    ? clamp(100 * a.contact, 85, 350)
+    : finisher
+      ? 150
+      : skill
+        ? [346, 134, 113, 172, 270, 151][kind]
+        : [274, 122, 145][f.id];
+  const y =
+    a.code === "l"
+      ? 35
+      : a.code === "u"
+        ? 222
+        : a.code === "h"
+          ? 202
+          : a.code === "k"
+            ? 138
+            : !skill && !finisher && f.id === 2
+              ? 52
+              : 162;
+  const detail = prefs.quality === 0 || !prefs.motion ? 1 : 2;
+  c.clearRect(0, 0, 650, 440);
+  c.save();
+  c.translate(200, 390);
+  c.scale(1, -1);
+  c.globalAlpha = fade * (finisher ? 0.75 : 1);
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  function ray(points, w, col) {
+    c.beginPath();
+    c.moveTo(...points[0]);
+    for (let i = 1; i < points.length; i++) c.lineTo(...points[i]);
+    c.lineWidth = w;
+    c.strokeStyle = col;
+    c.stroke();
+  }
+  function energy(points, w) {
+    if (detail > 1) ray(points, w * 4, color + "44");
+    ray(points, w * 1.85, color);
+    ray(points, w, light);
+    ray(points, w * 0.34, "#fff");
+  }
+  function glow(px, py, r) {
+    if (r <= 0) return;
+    const g = c.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, "#fff");
+    g.addColorStop(0.13, light);
+    g.addColorStop(0.39, color + "b0");
+    g.addColorStop(1, color + "00");
+    c.fillStyle = g;
+    c.fillRect(px - r, py - r, r * 2, r * 2);
+  }
+  function ring(px, py, rx, ry, angle, w, col, start = 0, len = pi * 2) {
+    c.strokeStyle = col;
+    c.lineWidth = w;
+    c.beginPath();
+    c.ellipse(px, py, rx, ry, angle, start, start + len);
+    c.stroke();
+  }
+  if (!finisher && prefs.motion) {
+    const spin = clamp(q),
+      pulse = sin(pi * spin);
+    c.save();
+    c.globalAlpha = 0.8 * pulse;
+    for (let n = 0; n < 12 * detail; n++) {
+      const angle = n * 2.4 + spin * 3.6;
+      const r = 34 + (1 - spin) * (70 + (n % 6) * 11);
+      const dx = r * cos(angle),
+        dy = r * sin(angle);
+      ray(
+        [
+          [46 + dx, 148 + dy],
+          [46 + dx * 1.18, 148 + dy * 1.18],
+        ],
+        2 + (n % 3),
+        n % 2 ? light : color,
+      );
+    }
+    ring(8, 8, 42 + spin * 75, 10 + spin * 9, 0, 4, light, spin * 6, 4.8);
+    c.restore();
+  }
+  if (skill) {
+    const mx = 45 + charge * 65,
+      my = kind === 4 ? 28 : kind === 1 ? 100 + charge * 110 : y;
+    glow(mx, my, charge * 68);
+    if (kind === 0) {
+      const end = 105 + (x - 105) * T.MathUtils.smoothstep(q, 0.56, 1.02);
+      for (let i = 0; i < 4; i++) {
+        const r = (23 + 12 * sin(q * 5 + i) + release * 60) * charge;
+        ring(
+          mx + ((end - mx) * i) / 4,
+          y,
+          0.35 * r,
+          r,
+          -0.09,
+          4,
+          i % 2 ? light : color,
+        );
+      }
+      energy(
+        [
+          [mx, y],
+          [end, y],
+        ],
+        12 * charge + 0.1,
+      );
+      glow(end, y, 56 * charge);
+      for (let d of [-1, 1])
+        ray(
+          [
+            [mx, y + d * 22],
+            [end, y],
+          ],
+          2,
+          light,
+        );
+    } else if (kind === 1 || kind === 3) {
+      const tilt = kind === 1 ? -0.96 : -0.28;
+      for (let j = 0; j < 5; j++) {
+        const r = 82 + 9 * j + release * 36;
+        const start = -2.1 + charge * 1.09 + release * 1.9 + j * 0.09;
+        ring(
+          61,
+          147,
+          r,
+          r * 0.78,
+          tilt + 0.72,
+          14 - j * 2,
+          j === 2 ? "#fff" : j % 2 ? light : color,
+          start,
+          charge * 2.36,
+        );
+      }
+    }
+    if (kind === 2 || kind === 3) {
+      for (let j = 0; j < 2 * detail; j++) {
+        const pts = [];
+        for (let i = 0; i <= 19; i++) {
+          let t = i / 19;
+          pts.push([
+            x - (kind === 2 ? 307 : 182) * (1 - t) * charge,
+            y +
+              (1 - t) *
+                ((j - 1.5) * 42 +
+                  24 * sin(i * 3.7 + j + Math.floor(u * 28)) +
+                  17 * cos(i * 14 + j * 7)),
+          ]);
+        }
+        energy(pts, 2.5);
+      }
+    }
+    if (kind === 4) {
+      for (let i = 0; i < 10; i++) {
+        const p = clamp((q - 0.25 - i * 0.066) * 3.6);
+        const height =
+          (50 + 64 * Math.abs(sin(i * 11))) * sin(p * pi * 0.56) * fade;
+        let base = 54 + 27 * i;
+        const tip = [base + height * 0.32, height + 4];
+        c.fillStyle = i % 2 ? color : "#2040bb";
+        c.beginPath();
+        c.moveTo(base - 17, 6);
+        c.lineTo(...tip);
+        c.lineTo(base + 16, 6);
+        c.fill();
+        ray([[base - 15, 6], tip, [base + 4, 25 * p]], 4, light);
+      }
+      energy(
+        [
+          [43, 8],
+          [50 + 265 * charge, 9],
+        ],
+        5,
+      );
+    }
+    if (kind === 5) {
+      for (let j = 0; j < 3; j++) {
+        let r = (40 + 16 * j + release * 60) * charge;
+        ring(
+          mx + 35 * charge,
+          y,
+          r,
+          r,
+          0.5,
+          7 - j * 2,
+          j === 1 ? light : color,
+          u * 7 + j,
+          pi * 1.6,
+        );
+      }
+      for (let j = 0; j < 8; j++) {
+        let t = (j * pi) / 4 + u * 2;
+        ray(
+          [
+            [mx + cos(t) * 35, y + sin(t) * 35],
+            [mx + cos(t) * 79, y + sin(t) * 79],
+          ],
+          4,
+          light,
+        );
+      }
+    }
+  }
+  if (a.contact !== undefined) {
+    const power = finisher ? 0.58 : skill ? 1 : 1.28;
+    const size = power * (0.12 + 0.88 * T.MathUtils.smoothstep(q, 0.85, 1.1));
+    glow(x, y, 91 * size);
+    ring(x, y, 18 + release * 130, 18 + release * 125, 0.3, 3, light);
+    for (let i = 0; i < detail * 10; i++) {
+      const theta = i * 2.4,
+        r = (35 + release * 143) * size,
+        end = r + (29 + 52 * Math.abs(sin(i * 8))) * size;
+      ray(
+        [
+          [x + r * cos(theta), y + r * sin(theta)],
+          [x + end * cos(theta), y + end * sin(theta)],
+        ],
+        i % 3 ? 2 : 5,
+        i % 2 ? light : color,
+      );
+    }
+  }
+  c.restore();
+  texture.needsUpdate = true;
+}
+// Atlas columns 4 and 8 provide the referee's calm and cheering expressions.
+// The muzzle projects forward while both ears fold back independently.
+const dogMaterial = portraitMat.clone();
+
+dogMaterial.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `
+ #include <map_fragment>
+ vec3 fur=texture2D(map,vMapUv).rgb;
+ if(fur.g>.30 && fur.r>.44 && fur.b<.094 && fur.g>fur.r*.39 && abs(vMapUv.x-.875)>.041)discard;
+ `,
+  );
+};
+function refereeFace(h) {
+  const profiles = [
+    [
+      [20, 189, 262],
+      [39, 135, 313],
+      [72, 98, 346],
+      [108, 69, 377],
+      [150, 46, 397],
+      [191, 59, 384],
+      [220, 75, 368],
+      [249, 94, 349],
+      [266, 111, 335],
+      [283, 133, 315],
+      [318, 149, 300],
+      [346, 169, 277],
+      [366, 196, 251],
+    ],
+    [
+      [35, 193, 249],
+      [56, 127, 316],
+      [88, 87, 369],
+      [128, 49, 389],
+      [159, 28, 413],
+      [205, 25, 416],
+      [236, 43, 402],
+      [254, 83, 368],
+      [269, 111, 330],
+      [292, 128, 318],
+      [323, 143, 303],
+      [351, 163, 283],
+      [381, 188, 256],
+    ],
+  ];
+  const faces = profiles.map((rows, hot) => {
+    let points = [],
+      tex = [],
+      tint = [],
+      index = [],
+      n = 32;
+    rows.forEach(([y, l, r], row) => {
+      for (let i = 0; i <= n; i++) {
+        let u = i / n,
+          x = l + (r - l) * u,
+          dx = (x - 222) / 210;
+        let snout = Math.exp(-((dx * 2.5) ** 2 + ((y - 264) / 89) ** 2));
+        const z =
+          0.29 * Math.sqrt(4 * u * (1 - u)) + 0.19 * snout - 0.17 * dx * dx;
+        points.push((x - 222) * 0.00245, (189 - y) * 0.00248, z);
+        tex.push((3 + x / 443.5) / 4, 1 - (hot + y / 443.5) / 2);
+        tint.push(1, 1, 1);
+        const a = row * (n + 1) + i;
+        if (i && row) index.push(a - n - 2, a - 1, a, a - n - 2, a, a - n - 1);
+      }
+    });
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(tex, 2));
+    geo.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    geo.userData.batched = true;
+    const mesh = new T.Mesh(geo, dogMaterial);
+    h.add(mesh);
+    return { mesh, points };
+  });
+  return (t, cheer, talk) => {
+    faces[0].mesh.visible = !cheer;
+    faces[1].mesh.visible = cheer;
+    const { mesh, points } = faces[+cheer],
+      pos = mesh.geometry.attributes.position;
+    const blink = Math.max(0, 1 - Math.abs((t % 3.1) - 1.6) * 14);
+    for (let j = 0; j < pos.count; j++) {
+      const x = points[j * 3],
+        y = points[j * 3 + 1];
+      const ear = clamp((Math.abs(x) - 0.24) * 6);
+      const jaw = clamp((-y - 0.14) * 5);
+      const eyelid = clamp(1 - Math.abs(y - 0.088) * 12) * (1 - ear);
+      pos.setY(
+        j,
+        y +
+          ear * 0.04 * sin(t * 6 + x * 5) -
+          jaw * (0.065 * talk + 0.008 * (1 + sin(16 * t))) -
+          0.025 * blink * eyelid,
+      );
+    }
+    pos.needsUpdate = true;
+  };
+}
+// Continuous, tapered fabric follows the animated joint chain. Narrow rings
+// either side of the bend soften the silhouette and preserve joint volume.
+const knit = new T.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.88,
+  side: T.DoubleSide,
+});
+function garment(parent, base, accent, arm) {
+  const sections = arm
+    ? [
+        [-0.34, 0.025],
+        [-0.23, 0.114],
+        [-0.05, 0.165],
+        [0.16, 0.183],
+        [0.32, 0.169],
+        [0.42, 0.15],
+        [0.46, 0.15],
+        [0.62, 0.144],
+        [0.8, 0.14],
+        [0.94, 0.135],
+        [1, 0.135],
+        [1.08, 0.136],
+        [1.2, 0.147],
+        [1.37, 0.144],
+        [1.55, 0.122],
+        [1.76, 0.106],
+        [1.86, 0.074],
+      ]
+    : [
+        [-0.13, 0.07],
+        [0, 0.158],
+        [0.23, 0.185],
+        [0.47, 0.181],
+        [0.66, 0.168],
+        [0.84, 0.147],
+        [0.98, 0.143],
+        [1.1, 0.138],
+        [1.25, 0.148],
+        [1.39, 0.15],
+        [1.51, 0.139],
+        [1.74, 0.108],
+        [1.94, 0.097],
+        [2, 0.07],
+      ];
+  const count = 24,
+    indices = [],
+    colors = [],
+    geo = new T.BufferGeometry();
+  const pos = new T.BufferAttribute(
+    new Float32Array(sections.length * count * 3),
+    3,
+  );
+  pos.setUsage(T.DynamicDrawUsage);
+  sections.forEach(([k, r], i) => {
+    for (let j = 0; j < count; j++) {
+      const stripe =
+        (j === 0 || j === 12) && k > 0.05 && k < (arm ? 0.83 : 1.72);
+      const color = new T.Color(stripe ? accent : base);
+      color.multiplyScalar(
+        (0.86 + 0.16 * cos((j * pi) / 6)) * (i === 5 || i === 9 ? 0.7 : 1),
+      );
+      colors.push(color.r, color.g, color.b);
+      const a = i * count + j,
+        b = i * count + ((j + 1) % count);
+      if (i) indices.push(a - count, b - count, a, b - count, b, a);
+    }
+  });
+  geo.setIndex(indices);
+  geo.setAttribute("position", pos);
+  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geo.userData.batched = true;
+  const mesh = new T.Mesh(geo, knit);
+  mesh.frustumCulled = false;
+  parent.add(mesh);
+  return (a, b, c) => {
+    const ab = b.clone().sub(a),
+      bc = c.clone().sub(b);
+    const d0 = ab.clone().normalize(),
+      d1 = bc.clone().normalize();
+    const axis = v(0, 0, 1);
+    if (Math.abs(d0.z) > 0.96) axis.set(1, 0, 0);
+    axis.addScaledVector(d0, -axis.dot(d0)).normalize();
+    const p = v(),
+      t = v(),
+      cross = v();
+    sections.forEach(([k, r], i) => {
+      if (k <= 1) p.copy(a).addScaledVector(ab, k);
+      else p.copy(b).addScaledVector(bc, k - 1);
+      const bend = Math.max(0, 1 - Math.abs(1 - k) / 0.39);
+      p.addScaledVector(bc, 0.085 * bend * bend).addScaledVector(
+        ab,
+        -0.085 * bend * bend,
+      );
+      t.copy(d0)
+        .lerp(d1, T.MathUtils.smoothstep(k, 0.61, 1.39))
+        .normalize();
+      axis.addScaledVector(t, -t.dot(axis)).normalize();
+      cross.crossVectors(t, axis);
+      for (let j = 0; j < count; j++) {
+        const angle = (j * 2 * pi) / count;
+        const x = cos(angle) * r,
+          y = sin(angle) * r;
+        pos.setXYZ(
+          i * count + j,
+          p.x + x * axis.x + y * cross.x,
+          p.y + x * axis.y + y * cross.y,
+          p.z + x * axis.z + y * cross.z,
+        );
+      }
+    });
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+}
