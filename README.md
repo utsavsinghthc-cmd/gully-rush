@@ -1,9 +1,13 @@
-# Gully Rush 16.0
+# Gully Rush — Nawab Edition
+
+Developer Utsav Singh plays Nawab. Select Nawab to replay the three-second intro.
+
+Aarav uses E for Phisal Patti, R for Udaan and Space for Taara Vaar or Jashn Toofaan when excited. Both online players need this edition.
 **Lucknow Fight Club · Utsav Singh**
  
 In V16, Lakshya, Lohit, Gagan and Raag use the four supplied excited portraits when they lose round one. E, R and Super freeze the opponent and round timer until the animation ends. A guard already in place still works. Damage lands on the voice cue. Knockback, hit reactions and the KO follow the last frame. Both players need V16.
 V16 adds per-fighter guard, footwork, wind-up and release animations. The eight newer faces use seven expression targets for speech, blinking, focus, smiles, surprise, smirks and pain. Kaal keeps a rigid lower mask. Combat and animation use the same contact frame. Disable camera motion in Settings for a steadier view.
-All 11 fighters have their own four Hindi calls and four signature attacks. The first round loser enters Excited mode through the rest of the match. To test it, open Practice, wait for Fight, pause while idle and choose Try Excited. Use Space or Super with full energy. Play with friends on V16.
+All 12 fighters have their own four Hindi calls and four signature attacks. The first round loser enters Excited mode through the rest of the match. To test it, open Practice, wait for Fight, pause while idle and choose Try Excited. Use Space or Super with full energy. Play with friends on V16.
 
 Version 16 matches each power hit to the final phrase of the Hindi clip. The rig follows a 60 Hz amplitude envelope. Pausing a local match suspends Web Audio and captions with the action. Use the same version on both devices.
  

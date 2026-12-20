@@ -2297,3 +2297,61 @@ td {
     width: min(100%, 80dvh);
   }
 }
+
+#boot .poster{display:none}
+#boot #coverU{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 30%;animation:arrive 4s ease-out both}
+@keyframes arrive{from{transform:scale(1.05)}to{transform:scale(1)}}
+#boot:before{background:linear-gradient(0deg,#050b23 0%,transparent 35%),linear-gradient(90deg,#080c29a6,transparent 63%);z-index:1}
+#boot .mast{animation:none;left:26%;top:41%;transform:translate(-50%,-50%) rotate(-4deg)}
+#boot .mast span{font-size:min(1vw,1.7vh)}
+#boot h1{font-size:min(9.2vw,16vh)}
+.heroU{color:#fff0ce;line-height:1.6;font:900 min(1.35vw,2.4vh) Arial;letter-spacing:.3em;margin-top:1.6em;text-shadow:0 2px 6px #030a21}
+.heroU b{color:#ffcd35}
+#boot .loadbox{left:5%;width:43%;transform:none;text-shadow:0 1px 5px black}
+#boot .label{font-size:min(1.35vw,1.7vh)}
+@media(max-aspect-ratio:1/1){
+#boot #coverU{object-position:88% 0%;height:62%}
+#boot:before{background:linear-gradient(0deg,#060d28 37%,transparent 43%)}
+#boot .mast{left:50%;top:67%}
+#boot .mast span{font-size:2.5vw}
+#boot h1{font-size:18vw}
+.heroU{font-size:3.2vw}
+#boot .loadbox{width:88%;left:6%}
+#boot .label{font-size:2.6vw}
+}
+
+main nav{grid-template-columns:1.24fr 1.26fr 1fr 1fr 1fr}
+main nav button{min-width:0;padding-inline:1px}
+main nav .wild{color:#42f8db}
+@media(orientation:portrait){main nav button{font-size:min(2.5vw,1.55dvh)}}
+@media (orientation:portrait){main aside{bottom:calc(var(--tray) - 4.7dvh)}}
+
+#boot .heroU{letter-spacing:.19em;line-height:1.8;margin-top:1.2em;animation:billingIn .6s .32s both}
+.heroU strong{color:#ffcf44}
+#royal{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;border:0;margin:0;padding:0;background:#100918;color:white}
+#royal::backdrop{background:#100918}
+#royal img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 15%;animation:arrive 3s ease-out both}
+#royal[open]{animation:royalReveal 3s both}
+#royal .billing{position:absolute;left:3%;width:45%;text-align:center;top:50%;transform:translateY(-50%) rotate(-4deg);font:400 min(6vw,10vh)/1.35 Anton;color:#ffefd6;text-shadow:2px 4px #170a18;z-index:3}
+.billing small,.billing em{display:block;font:900 .23em Arial;letter-spacing:.33em;color:#ffcf44}
+.billing em{margin:1.3em auto .25em;color:#fff2d6}
+.billing strong{display:block;color:#ffcb32;font:400 1.52em/1.2 Anton;transform:skew(-8deg);text-shadow:2px 5px #b33b17,4px 8px #18091d;animation:crown .48s .54s both}
+.billing>*:not(strong){animation:billingIn .45s both}
+#royal button{position:absolute;right:4%;bottom:5%;z-index:4;padding:10px 18px;color:white;background:#140e21dc;border:1px solid #ffdc85}
+@keyframes billingIn{from{opacity:0;transform:translateX(-12%)}}
+@keyframes crown{from{opacity:0;transform:scale(1.7) skew(-8deg)}}
+@keyframes royalReveal{0%,100%{opacity:0}8%,91%{opacity:1}}
+@media(max-aspect-ratio:1/1){
+ #royal img{height:63%;object-position:88% top;mask-image:linear-gradient(black 91%,transparent)}
+ #royal .billing{top:75%;width:100%;left:0;font-size:min(11vw,5.3dvh)}
+ #royal button{bottom:1.5%}
+ #boot .heroU{font-size:min(3vw,1.6dvh);margin-top:.9em}
+ #boot .mast{top:71%}
+ #boot h1{font-size:min(18vw,10dvh)}
+}
+@media(prefers-reduced-motion:reduce){#royal,#royal *,#boot *{animation:none!important}}
+@media(min-aspect-ratio:16/9){
+ #boot #coverU,#royal img{left:auto;right:0;height:100%;width:auto;max-width:none;mask-image:linear-gradient(90deg,transparent,#000 24%);transform-origin:75% 40%}
+ #royal button{right:auto;left:4%}
+ #boot:before{background:linear-gradient(90deg,#100921c9,transparent 64%)}
+}

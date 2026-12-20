@@ -70,11 +70,12 @@ const guestChains = [
   "uc lk hc ku ch hk",
   "jjc kjl hjc lju ckh lkh",
   "cu ll kh lu hu hl",
+  "jku luj hjk clk ukh lhu",
 ].map((row) => row.split(" "));
 function chainData(skin, pair) {
   const [name, base, time] = styles[rig(skin)][pair],
     seq = guestChains[skin - 3]?.[pair] ?? base;
-  return [name, seq, Math.max(time, seq.length * 0.245)];
+  return [skin===11?["Teen Taal","Chaal Badal","Ulti Ginti","Gully Slip","Aasmaani","Chakri"][pair]:name, seq, Math.max(time, seq.length * 0.245)];
 }
 function beginPair(f, pair) {
   f.chain = "";
@@ -225,9 +226,12 @@ async function boot() {
     $(".embers").appendChild(spark);
   }
   try {
+    const portrait=$("#coverU").cloneNode();
+    portrait.removeAttribute("id");
+    royal.prepend(portrait, $(".embers").cloneNode(true));
     await step(10, "Loading fighter artwork");
     await Promise.all([
-      cityReady,
+      document.querySelector("#coverU").decode(), cityReady,
       expansionReady,
       atlasReady,
       document.fonts.load("16px Anton"),
@@ -249,7 +253,7 @@ async function boot() {
     await frame();
     await step(100, "Ready to fight");
     await wait(
-      Math.max(320, (reduced ? 500 : 2450) - (performance.now() - start)),
+      Math.max(320, (reduced ? 2300 : 3700) - (performance.now() - start)),
     );
   } catch (e) {
     console.error(e);
@@ -339,6 +343,7 @@ function lobbyView() {
   menu();
 }
 function lobbyAction(action) {
+  if(action.pick===2)presentNawab();
   if (net.role === "host") applyPick(0, action);
   else if (net.conn?.open) net.conn.send({ vote: action });
 }
@@ -360,6 +365,7 @@ function applyPick(i, msg) {
   else lobbyView();
 }
 function launchOnline() {
+  if(royal.open)royal.close();
   $("#box").close();
   local = true;
   net.playing = true;
@@ -417,6 +423,10 @@ arts.push(
     ["Garaj", "h", 0.91, 2.41, 0, 0.58, 19, 3.5, 1.2],
   ],
 );
+arts.push([
+ ["Phisal Patti","l",.83,2.26,0,.83,16,1.2,1.32],
+ ["Udaan","u",.94,1.94,0,.66,18,5.2,.35]
+]);
 // Land the move on the final phrase, leaving time for follow-through.
 function voiceImpact(id, slot) {
   return clamp((voiceBank[id][slot].seconds - 0.135) / 5, 0.36, 0.79);

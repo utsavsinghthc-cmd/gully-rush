@@ -21,6 +21,7 @@ const roster = [
   ["Kaal", 2, "#104731", "#5dff89", "Kaal Chakra", 1.125, 1.95, 1.09],
   ["Raag", 1, "#352c42", "#c1f546", "Dhol Dhamaka", 0.99, 2.44, 1.52],
   ["Gagan", 2, "#98552d", "#ffcd65", "Aasmaan", 1.16, 2.38, 0.67],
+  ["Aarav",1,"#172552","#12e5d6","Taara Vaar",1,2.48,1.18],
 ];
 const outfit = (i) => roster[i - 3],
   rig = (i) => outfit(i)?.[1] ?? i;
@@ -40,14 +41,14 @@ const fierce = [
   "Vajra Visphot",
   "Mahakaal",
   "Naad Visphot",
-  "Megh Prahar",
+  "Megh Prahar", "Jashn Toofaan",
 ];
 const ultimate = (f) => (f.hot ? fierce : special)[f.skin];
 const voiceSlot = (f) => f.act.skill ?? (f.hot ? 3 : 2);
 const verdictSlot = (i) => voiceBank[3].length - names.length + i;
 const validPick = (i) => Number.isInteger(i) && i >= 0 && i < names.length;
 const validMap = (i) => Number.isInteger(i) && i >= 0 && i < stages.length;
-const ids = [0, 1],
+const ids = [11, 1],
   keys = new Set(),
   queues = [[], []],
   controls = [
@@ -89,6 +90,7 @@ let slot = 0,
   beat = 0,
   won;
 function tile(i, hot = false) {
+  if(i===11)return "background: #173967 var(--utsav) "+(hot?"100%":"0%")+" 45% / 200% auto no-repeat";
   if (i >= 3)
     return (
       (hot && excitedPoints[i]
@@ -104,7 +106,18 @@ function tile(i, hot = false) {
     );
   return "background-position:" + (i * 100) / 3 + "% " + (hot ? 100 : 0) + "%";
 }
+const royal = $("#royal");
+let royalTimer;
+function presentNawab(){
+  if(royal.open || phase!=="menu") return;
+  royal.showModal();
+  royalTimer=setTimeout(()=>royal.close(), 3000);
+  tone(147,.38,"triangle",294,.09);
+}
+royal.querySelector("button").onclick=()=>royal.close();
+royal.onclose=()=>clearTimeout(royalTimer);
 function choose(id) {
+  if(id===2) presentNawab();
   if (ids[1 - slot] === id) ids[1 - slot] = ids[slot];
   ids[slot] = id;
   slot = 1 - slot;
@@ -151,7 +164,9 @@ function menu() {
     const pool = names.map((_, i) => i).filter((i) => !ids.includes(i));
     choose(pool[Math.floor(Math.random() * pool.length)]);
   };
-  $("#cards").append(wild);
+  wild.textContent="Random";
+  $("nav .wild")?.remove();
+  $("nav").append(wild);
   $("#levels").hidden = local;
   all("#levels button").forEach((o, i) => {
     o.classList.toggle("active", i === level);
@@ -414,7 +429,7 @@ function resetPresentation() {
 function contactVoice(attacker, defender) {
   const hurt = hitCount % 2 === 1,
     id = hurt ? defender : attacker;
-  if (sayHindi(3 + (hitCount % 4), rig(id), "hit", 0, id)) hitCount++;
+  if (sayHindi((id===11?4:3) + (hitCount % 4), id===11?15:rig(id), "hit", 0, id)) hitCount++;
 }
 function powerAction(pair) {
   return pair.find(
@@ -795,7 +810,7 @@ function releaseAll() {
 addEventListener("keydown", (e) => {
   if (
     $("#select").inert ||
-    $("#box").open ||
+    royal.open || $("#box").open ||
     e.ctrlKey ||
     e.metaKey ||
     e.altKey
@@ -948,7 +963,7 @@ function attack(f, type, forward) {
     damage = [25, 26, 31][f.id];
     if (f.hot)
       reach += [
-        0.42, 0.17, 0.29, 0.54, 0.36, 0.19, 0.31, 0.4, 0.57, 0.21, 0.46,
+        0.42, 0.17, 0.29, 0.54, 0.36, 0.19, 0.31, 0.4, 0.57, 0.21, 0.46, 0.45,
       ][f.skin];
   }
   let chain = tm - f.last < 0.84 ? f.chain : "";
@@ -1151,7 +1166,7 @@ function resolve(f, g) {
   g.push = Math.abs(g.x - before);
   if (sup)
     g.vy =
-      [3.8, 3, 2.6, 3.3, 3.6, 4.5, 3.7, 3.2, 4.1, 3.5, 4.8][f.skin] +
+      [3.8, 3, 2.6, 3.3, 3.6, 4.5, 3.7, 3.2, 4.1, 3.5, 4.8, 4.25][f.skin] +
       (f.hot ? 0.75 : 0);
   burst(
     g.x - f.dir * 0.28,

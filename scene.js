@@ -550,7 +550,7 @@ function fighter(index) {
 
   head.scale.set(0.652, 0.581, 0.653).multiplyScalar(build);
   const face = design
-    ? new T.Mesh(guestMesh(index), extraFaces)
+    ? new T.Mesh(guestMesh(index), index===11?utsavFace:extraFaces)
     : new T.Mesh(sculpt(id, false), portraitMat);
   head.add(face);
   if (design) {
@@ -809,6 +809,7 @@ const motionBook = [
   ["stomp", "veil", "rift", "eclipse", 0.035, 0.525, 0.11, 0.27],
   ["sprint", "echo", "drum", "roll", -0.09, 0.462, 0.19, 0.35],
   ["rise", "wheel", "summit", "sky", 0.085, 0.502, 0.18, 0.42],
+  ["glide","launch","comet","festival",-.055,.485,.202,.32],
 ];
 function emote(a, f, t, idle, blink, volume, hit, charge, guard, impact, down) {
   const m = a.face.morphTargetInfluences,
@@ -866,6 +867,15 @@ function phrase(f, u, frame) {
     step = 0,
     tilt = 0;
   switch (kind) {
+    case "glide":
+      turn=-.83*load; drop=.18*load; lean=.22*load; step=.24*sweep; break;
+    case "launch":
+      drop=.32*load; hop=.32*sweep; turn=.6*load; lean=-.25*load+.28*sweep; break;
+    case "comet":
+      turn=.52*load-.65*sweep; tilt=.14*load; step=.22*sweep; lean=-.23*sweep; break;
+    case "festival":
+      turn=.94*sin(2*a)*load-.44*sweep;
+      hop=.46*load; tilt=.26*sin(a)*load; step=.25*sweep; break;
     case "sight":
     case "lens":
       lean = -0.15 * load;
@@ -969,6 +979,10 @@ function flourish(w, s, p, hit, kick) {
     y = 0.79,
     z = -s * 0.3;
   switch (kind) {
+    case "glide": x=.12+s*.65; y=.73-s*.29; z=-s*.44;break;
+    case "launch": x=.34; y=front?.18:1.03; z=-s*.22;break;
+    case "comet": x=front?.46:-.38; y=front?1.15:.49; z=-s*.16;break;
+    case "festival": x=.28+.52*s*cos(2*a); y=.8+.51*s*sin(2*a);z=-s*.4;break;
     case "sight":
       x = 0.47;
       y = 1.11 + s * 0.11;
@@ -1063,6 +1077,9 @@ function flourish(w, s, p, hit, kick) {
   w.lerp(v(x, y, z), load);
   if (!kick) {
     switch (kind) {
+      case "launch": w.lerp(v(front?.82:.2,front?1.54:.51,-s*.17),hit);break;
+      case "comet": w.lerp(v(front?1.36:-.4,.88,-s*.16),hit);break;
+      case "festival": w.lerp(v(1.17,.85+s*.12,-s*.15),hit);break;
       case "arrow":
       case "volley":
       case "draw":
@@ -1144,7 +1161,7 @@ function pose(a, f, t) {
     guard = f.guard || 0;
   const idle = phase === "menu";
   const rhythm =
-    t * [4.6, 7, 3.7, 6.3, 4.35, 3.3, 6.7, 4.9, 3.9, 7.4, 5.55][f.skin];
+    t * [4.6, 7, 3.7, 6.3, 4.35, 3.3, 6.7, 4.9, 3.9, 7.4, 5.55,6.12][f.skin];
   const book = motionBook[f.skin],
     motion = power ? phrase(f, u, frame) : null;
   const ready =
@@ -1193,7 +1210,7 @@ function pose(a, f, t) {
   head.rotation.z = 0.035 * sin(t * 5) + (f.stun > 0 ? 0.22 : 0);
   if (excitedPoints[f.skin]) {
     face.geometry = guestMesh(f.skin, !!f.hot);
-    face.material = f.hot ? excitedFaces : extraFaces;
+    face.material = f.skin===11 ? utsavFace : f.hot ? excitedFaces : extraFaces;
   }
   if (f.skin < 3)
     face.geometry = sculpt(
@@ -1202,7 +1219,7 @@ function pose(a, f, t) {
     );
   const volume =
     activeSpeaker === f.skin
-      ? mouthLevel(speaking?.mode === "skill" ? 4 + f.skin : f.id)
+      ? mouthLevel(speaking?.mode === "skill" || f.skin===11 ? 4 + f.skin : f.id)
       : 0;
   const blinking = Math.max(
     0,
@@ -1890,6 +1907,23 @@ function drawArt(rig, f, u) {
     c.save();
     c.globalAlpha = fade * T.MathUtils.smoothstep(q, 0, 0.32);
     switch (f.skin) {
+      case 11: {
+        const cy=[38,70+152*fire,162,162][slot];
+        glow(px,cy,34+36*fire);
+        if(slot===0) {
+          for(let j=0;j<3;j++) ring(px,cy+j*9,74+j*14,14,0,5-j,j===1?"#ffd258":color,spin+j,4.7);
+        } else if(slot===1) {
+          for(let j=-1;j<=1;j++) energy(Array.from({length:18},(_,k)=>[px+j*22+18*sin(spin*4+k*.38),cy-k*8]),3);
+        } else {
+          for(let j=0;j<(slot===2?1:6);j++){
+            const angle=j*pi/3+spin*2, r=slot===2?0:74*(1-fire)+release*94;
+            const sx=px+cos(angle)*r,sy=cy+sin(angle)*r;
+            energy([[sx-100,sy-38*sin(angle)],[sx-55,sy+16],[sx-44,sy-7],[sx,sy]],3);
+            ray(Array.from({length:11},(_,k)=>{const d=(k%2?9:24)*(slot===2?1.6:1);return [sx+d*cos(angle+k*pi/5),sy+d*sin(angle+k*pi/5)]}),4,"#ffcf43");
+          }
+        }
+        break;
+      }
       case 3: {
         // Bowstring and a volley that converges at contact.
         const pull = 47 * rise;
