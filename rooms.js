@@ -117,7 +117,7 @@ function online() {
  <div class="entry"><input id="joinKey" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD 2345" aria-describedby="hintCode"><button id="pasteKey">Paste</button></div>
  <div id="hintCode" role="status">Enter the 8 characters your friend shared.</div>
  <button id="joinRoom">Join</button>
- <p>Both players need Nawab Tribute 16.6. Share only with trusted friends. A direct connection can reveal your IP address.</p></div>`,
+ <p>Both players need Nawab Tribute 16.7. Share only with trusted friends. A direct connection can reveal your IP address.</p></div>`,
     [["Back", () => {}]],
   );
   const field = $("#joinKey"),
@@ -409,7 +409,9 @@ function receiveState(d) {
             : fs[i].hp - d.fs[i].hp,
         );
       if (!powerAction(d.fs)) contactVoice(ids[1 - i], ids[i]);
-      burst(d.fs[i].x, 1.55, "!#ff8921");
+      const victim=d.fs[i], force=victim.force||1;
+      burst(victim.x+victim.dir*.22,victim.y+(victim.reaction==="body"?1.86:2.28),"!#ff8921",force,-victim.dir);
+      impactSound(force>1);
       tone(129, 0.16, "sawtooth", 35);
     }
   if (d.phase !== phase && d.phase !== "intro") bark();

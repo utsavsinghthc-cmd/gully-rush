@@ -1055,7 +1055,7 @@ function step(f, g, dt, elapsed = dt) {
   f.gait = T.MathUtils.damp(f.gait || 0, f.moving ? 1 : 0, 19, dt);
   f.duck = T.MathUtils.damp(f.duck || 0, f.low ? 1 : 0, 26, dt);
   f.guard = T.MathUtils.damp(f.guard || 0, f.block ? 1 : 0, 28, dt);
-  f.stride = (f.stride || 0) + dt * (f.hot ? 17 : 14) * (f.gait || 0);
+
   f.stun = Math.max(0, f.stun - dt);
   f.down = Math.max(0, f.down - dt * 2.45);
   if (cpu && !training) brain(f, g, dist, dt);
@@ -1088,13 +1088,17 @@ function step(f, g, dt, elapsed = dt) {
       else attack(f, next.type, move === f.dir);
     }
     if (!f.act && !f.low) {
-      f.moving = !!move;
+      const origin = f.x;
       f.x +=
         move *
         dt *
         (f.id === 1 ? 3.84 : 3.35) *
         (f.hot ? 1.17 : 1) *
         (f.block ? 0.58 : 1);
+      // Track signed travel in fighter-local space, including backpedalling.
+      const travel=(clamp(f.x,f.i?-4.1:-5,f.i?5:4.1)-origin)*f.dir;
+      f.moving=Math.abs(travel)>1e-5;
+      f.stride=(f.stride||0)+travel*Math.PI/.79;
     }
   }
   if (f.act) {
@@ -1178,7 +1182,12 @@ function resolve(f, g) {
   stats.best = Math.max(stats.best, f.streak);
   if (f.streak >= 2 || training) combo(f.i, f.streak, f.comboDamage);
   if (!skill && !sup) contactVoice(f.skin, g.skin);
-  impactSound(sup || a.heavy || grab);
+  const boot=a.type==="kick"||sweep;
+  const force=sup||skill?1.45:a.heavy||grab?1.28:boot?1.06:.81;
+  g.reaction=boot?"body":a.heavy||a.code==="u"?"chin":"jab";
+  g.force=force;
+  impactSound(sup || a.heavy || grab || boot);
+  if(!skill&&!sup&&!grab)tone(boot?90:151,boot?.145:.087,"sine",44,.135*force);
   if (training && g.hp === 0) {
     g.hp = 100;
     show("Target reset", 0.6);
@@ -1227,11 +1236,11 @@ function resolve(f, g) {
       [3.8, 3, 2.6, 3.3, 3.6, 4.5, 3.7, 3.2, 4.1, 3.5, 4.8, 4.25][f.skin] +
       (f.hot ? 0.75 : 0);
   burst(
-    g.x - f.dir * 0.28,
-    sweep || a.code === "l" ? 0.5 : (a.code === "h" ? 2.17 : 1.69) + g.y,
-    dual || skill ? ["!#ff4747", "!#1affbe", "!#418aff"][f.id] : "!#ff7925",
+    before-f.dir*.19,
+    (sweep||a.code==="l"?.54:skill||sup?1.88:boot?(a.heavy?2.21:1.83):a.heavy?2.48:2.23)+g.y,
+    dual || skill ? ["!#ff4747", "!#1affbe", "!#418aff"][f.id] : "!#ff7925", force, f.dir,
   );
-  stop = skill ? 0.052 : sup ? 0.074 : dual && !a.last ? 0.013 : 0.026;
+  stop = skill ? 0.052 : sup ? 0.074 : dual && !a.last ? .013 : a.heavy ? .078 : boot ? .058 : .044;
   if (skill) tone([850, 490, 92][f.id], 0.27, "triangle", 42, 0.11);
   tone(sup ? 177 : 130, 0.19, "sawtooth", 35);
   if (a.combo) {
@@ -1310,7 +1319,7 @@ function cinematicStep(actor) {
       target.releaseHit = {
         x: result.x,
         vy: result.vy,
-        push: result.push,
+        push: result.push, reaction:result.reaction, force:result.force,
         down: result.down,
         stun: result.stun,
       };
@@ -1452,7 +1461,7 @@ function loop(now) {
     dt -= elapsed;
   }
   if (!dt) return;
-  for (let left = dt; left > 0; left -= 1 / 90) tick(Math.min(left, 1 / 90));
+  for (let left = dt; left > 0 && stop<=0; left -= 1 / 90) tick(Math.min(left, 1 / 90));
   if (net.role === "host" && phase !== "end") broadcast(now);
   updateBars();
   draw(fs, tm, dt, phase === "result" || phase === "end");

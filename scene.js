@@ -446,7 +446,7 @@ function fighter(index) {
   const neckTint = [];
   for (const value of [0.57, 0.8, 0.46, 0.26, 0.18, 0.14]) {
     for (let j = 0; j < 28; j++)
-      neckTint.push(value, value * 0.9, value * 0.85);
+      neckTint.push(value*.85,value*.78,value*.72);
   }
   neck.geometry.setAttribute(
     "color",
@@ -462,7 +462,7 @@ function fighter(index) {
           ? "#142d26"
           : index === 9
             ? "#975844"
-            : skin,
+            : ["#ac6643","#bd7046","#b87451","#a9583c","#906247","#805038","#ac6441",null,null,null,"#aa6846","#93573b"][index]||skin,
     vertexColors: true,
     roughness: 0.9,
   });
@@ -827,7 +827,7 @@ function fighter(index) {
     body,
     head,
     face,
-    seat, limbs,
+    neck, seat, limbs,
     aura,
     shadow: shadow(stage, 0.87),
   };
@@ -1160,7 +1160,9 @@ function flourish(w, s, p, hit, kick) {
   w.y += 0.12 * land * s;
 }
 
-function pose(a, f, t) {
+function pose(a, f, t, opponent) {
+  const range=f.act?.contact ?? (opponent ? Math.abs(opponent.x-f.x) : Infinity);
+  const contact=f.act?.skill==null && f.act?.type!=="super" && range<=f.act?.reach && f.act.pair==null && !f.act.code;
   let { root, body, head, face, limbs, aura } = a;
   let act = f.act?.type,
     u = act ? clamp(f.act.time / f.act.duration) : 0;
@@ -1189,7 +1191,13 @@ function pose(a, f, t) {
           (1 - T.MathUtils.smoothstep(impact, 0.55, 0.91))
       : 0,
     low = f.low || act === "sweep",
-    walk = (f.gait || 0) * sin(f.stride || 0);
+    gait = !act&&!falling&&!f.y&&!f.stun&&!f.win ? f.gait||0 : 0,
+    phaseStep=f.stride||0,
+    walk=gait*sin(phaseStep);
+  const age=t-(f.impact??-10), gut=f.reaction==="body";
+  const recoilWave=!falling&&!f.win&&age>=0&&age<.32?
+    (f.force||1)*(.44+.56*T.MathUtils.smoothstep(age,0,.055))*
+    (1-T.MathUtils.smoothstep(age,.054,.31)):0;
   const code = f.act?.code,
     upper = code === "u",
     kneeDrive = code === "k",
@@ -1227,14 +1235,14 @@ function pose(a, f, t) {
     1.411 +
     [0.025, 0.04, 0.017][f.id] * sin(rhythm + f.id) -
     0.4 * (act === "sweep" ? 1 : f.duck || 0) -
-    0.086 * Math.abs(walk) -
+    gait*(.062+.034*cos(2*phaseStep)) -
     0.08 * guard -
     down * .961;
   if (upper) h += 0.14 * hit;
   body.position.y = h;
   body.rotation.z =
     down * 1.49 +
-    (f.stun > 0 ? 0.24 * (1 - impact) : 0) +
+    recoilWave*(gut?-.215:.235) +
     (kick ? 0.26 : swing ? -0.19 : 0) * hit;
   let breath = sin(t * (f.hot ? 9 : 5) + f.id),
     wind = sin(pi * clamp(u / (frame * 0.64)));
@@ -1245,6 +1253,14 @@ function pose(a, f, t) {
     (f.win ? 0.035 : 0.46) + 0.065 * breath + 0.21 * hit - 0.23 * wind;
   head.rotation.x = (f.block ? 0.16 : 0.045) + 0.044 * cos(t * 6) - 0.16 * hit;
   head.rotation.z = 0.035 * sin(t * 5) + (f.stun > 0 ? 0.22 : 0);
+  // Compress through a body blow, turn away from a cross, recover to guard.
+  body.position.x-=.087*recoilWave;
+  body.position.y-=recoilWave*(gut?.142:.045);
+  body.position.z=.043*walk;
+  body.rotation.z-=.037*gait;
+  head.rotation.z=.035*sin(t*5)+(gut?-.122:.18)*recoilWave;
+  head.rotation.y+=recoilWave*(f.reaction==="chin"?-.38:.16)-.044*walk;
+  a.jacket.rotation.y+=.145*walk-.21*recoilWave;
   if (excitedPoints[f.skin]) {
     face.geometry = guestMesh(f.skin, !!f.hot);
     face.material = f.skin===2?nawabFace:f.skin===11 ? utsavFace : f.hot ? excitedFaces : extraFaces;
@@ -1332,7 +1348,11 @@ function pose(a, f, t) {
     }
   }
   // Apply the final rotation around the neck socket, with the same jaw clearance for every build.
-  head.position.set(0, (f.skin<2?.955:.914) - .025 * guard, .026);
+  // Pivot the chin just ahead of the spine, with the throat following the jaw.
+  const facing=head.rotation.y;
+  head.position.set(.054*sin(facing), (f.skin<2?.934:.905)-.025*guard,.054*cos(facing));
+  a.neck.position.set(head.position.x*.53,0,head.position.z*.48);
+  a.neck.rotation.y=facing*.62;
   head.position.add(
     v(0, 0.647 * head.scale.y, 0).applyQuaternion(head.quaternion),
   );
@@ -1361,7 +1381,11 @@ function pose(a, f, t) {
     );
     o.rotation.z = 0.3 * sin(i + t);
   });
-  a.seat.rotation.y=idle?.34:.84;
+  a.seat.rotation.y=idle?.34:.84-.135*walk+(kick?.43:f.alt?.19:-.16)*hit;
+  if(!idle&&!power&&!down){
+    body.rotation.z+=.067*walk+.035*release;
+    if(swing||kick)a.jacket.rotation.y+=(kick?.24:f.alt?.18:-.14)*hit;
+  }
   for (let l of limbs) {
     let s = l.s,
       front = s === 1,
@@ -1393,7 +1417,9 @@ function pose(a, f, t) {
       wrist.x -= hit * (front ? 0.34 : 0.68);
       wrist.y += hit * (front ? 0.08 : -0.29);
     }
-    if (f.stun > 0) wrist.x -= 0.256;
+    wrist.x-=.21*recoilWave+.126*s*walk;
+    wrist.y-=.104*recoilWave+.043*s*walk;
+    if(!power&&swing&&active)wrist.y+=.059*hit;
     wrist.lerp(v(0.54, 0.96 + s * 0.17, -s * 0.125), guard);
     if (idle) {
       wrist.set(
@@ -1464,6 +1490,11 @@ function pose(a, f, t) {
       }
       if(kick) wrist.z-=s*.14*hit;
     }
+    // End ordinary blows on the visible surface, even at minimum range.
+    const surface=(height,pad)=>v(range-pad-body.position.x,
+      height-body.position.y,-body.position.z).applyQuaternion(body.quaternion.clone().invert());
+    if(contact && act==="punch" && active)
+      wrist.lerp(surface(f.act.heavy?2.46:2.22,.24),hit);
     // Two-link elbow, biased down and out. Avoid overextension on arcs.
     const axis=wrist.clone().sub(shoulder);
     const reach=axis.length();
@@ -1493,10 +1524,16 @@ function pose(a, f, t) {
     if(idle)l.hand.rotation.z=Math.atan2(wrist.y-elbow.y,wrist.x-elbow.x);
     l.hand.position.copy(wrist);
 
-    let hip = v(s * .097, -.054, -s * .112),
+    // Linear stance phase cancels root travel. The other foot swings from
+    // heel to toe with matching endpoint velocity, even when walking backwards.
+    const cycle=phaseStep+(front?0:pi);
+    const q=((cycle/(2*pi))%1+1)%1;
+    const lift=q<.5?0:sin(2*pi*q)**2*gait;
+    const travel=.79*(.5-2*q+(q<.5?0:2*T.MathUtils.smoothstep(q,.5,1)));
+    let hip = v(s * .097+.044*s*walk, -.054, -s * .112),
       ankle = v(
-        s * (book[5] + walk * 0.28),
-        -h + .09 + Math.max(0, cos(f.stride || 0) * s) * 0.185 * (f.gait || 0),
+        s * book[5] + travel*gait,
+        -h + .09 + lift*.172,
         -s * 0.216,
       );
     if (f.y > 0) {
@@ -1528,6 +1565,8 @@ function pose(a, f, t) {
       ankle.y -= body.position.y - h;
       ankle.applyAxisAngle(v(0, 0, 1), -body.rotation.z);
     }
+    if(contact && front && act==="kick")
+      ankle.lerp(surface(f.act.heavy?2.2:1.83,.346),hit);
     if (front && kneeDrive) ankle.lerp(v(0.51, -0.11, -0.15), hit);
     if (front && high) ankle.y += 0.195 * hit;
     if (front && shin && act !== "sweep") ankle.y -= 0.87 * hit;
@@ -1539,6 +1578,8 @@ function pose(a, f, t) {
       knee.y+=.34*windUp+.128*hit;
       knee.z+=.13*windUp;
     }
+    knee.x+=lift*.184;
+    knee.y+=lift*.081;
     if (front && kneeDrive) knee.lerp(v(0.98, 0.39, -0.18), hit);
     if (idle) {
       hip.set(s*.137*a.build,-.055,-s*.049);
@@ -1562,7 +1603,7 @@ function pose(a, f, t) {
 
     l.foot.position.copy(ankle);
     l.foot.rotation.z =
-      kick && front ? hit * 0.45 : -body.rotation.z * (1 - down);
+      kick && front ? hit * .45-.31*windUp : -body.rotation.z*(1-down)+lift*.24*cos(cycle);
   }
 }
 // Sheru has a canine head on a two-legged referee rig.
@@ -1756,19 +1797,21 @@ function resize() {
   cam.updateProjectionMatrix();
 }
 addEventListener("resize", resize);
-function burst(x, y, c) {
-  shake = prefs.motion ? 0.085 : 0;
+function burst(x,y,c,force=.52,dir=0) {
+  shake=prefs.motion?.103*force:0;
   for (let i = 0; i < (prefs.quality === 0 ? 7 : 14); i++) {
     let o = ball(stage, i % 2 ? c : "!#fffac1", x, y, 0.59, 0.034, 0.16, 0.034);
     let a = i * 2.4;
     o.rotation.z = -a;
-    sparks.push({ o, dx: sin(a) * 5, dy: cos(a) * 5, life: 0.25 });
+    const speed=(3.5+i%4)*force;
+    o.scale.x*=.55;
+    sparks.push({o,dx:sin(a)*speed+dir*1.8,dy:cos(a)*speed,life:.145+.014*(i%4)});
   }
 }
 function draw(fs, t, dt, cheer) {
   presentation(fs);
   actors.forEach((a, i) => {
-    pose(a, fs[i], fs[i].heldAt ?? t);
+    pose(a, fs[i], fs[i].heldAt ?? t, fs[1-i]);
     if (fs[i].heldAt == null) trace(a, fs[i], t);
   });
   officiate(fs, t, dt, cheer);
@@ -1783,6 +1826,8 @@ function draw(fs, t, dt, cheer) {
   });
   sparks = sparks.filter((s) => {
     s.life -= dt;
+    const drag=Math.exp(-dt*8);
+    s.dx*=drag;s.dy=s.dy*drag-6*dt;
     s.o.position.x += s.dx * dt;
     s.o.position.y += s.dy * dt;
     s.o.scale.y = Math.max(0, s.life * 0.76);
@@ -1820,7 +1865,7 @@ function draw(fs, t, dt, cheer) {
   cam.position.set(
     focus + shake * sin(t * 166),
     2.26 + shake,
-    Math.max(z - 0.35, ref.camZ),
+    Math.max(z - 0.35, ref.camZ)-shake*1.35,
   );
   cam.lookAt(focus, 1.62, 0);
   const caster = powerAction(fs);
