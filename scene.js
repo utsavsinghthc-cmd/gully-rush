@@ -416,31 +416,22 @@ function fighter(index) {
   const build = design?.[5] ?? [1, 0.975, 1.055][id];
   const trim = index===2?"#251d20":["#68112a", "#093d39", "#111328"][id];
   const accent = index===2?"#ffb735":design?.[3] ?? [glove, "#adff59", "#f8b53a"][id];
-  jacket.scale.set(.82*build,1.04,.77);
-  // A fitted waistband bridges the pelvis and the shirt during twists.
-  cut(body, "#222031", [[-.13,.235,.174],[-.075,.286,.203],[.025,.274,.213],[.075,.25,.2]]);
-  cut(jacket, coat, [
-    [0.03, 0.31, 0.25],
-    [0.16, 0.345, 0.28],
-    [0.21, 0.36, 0.289],
-    [0.25, 0.349, 0.28],
-    [0.44, 0.391, 0.31],
-    [0.61, 0.444, 0.342],
-    [0.721, 0.477, 0.313],
-    [0.789, 0.42, 0.267],
-    [0.846, 0.255, 0.203],
-    [0.85, 0.05, 0.05],
-  ]);
-  ball(jacket, black, 0, 0.025, 0, 0.34, 0.165, 0.272);
-  cut(jacket, trim, [
-    [0.035, 0.329, 0.271],
-    [0.12, 0.352, 0.288],
-    [0.15, 0.353, 0.287],
-  ]);
-  cut(jacket, accent, [
-    [0.11, 0.354, 0.289],
-    [0.132, 0.354, 0.29],
-  ]);
+  jacket.scale.set(.76*build,1.025,.68);
+  const denim=index===2?"#252534":id===1?"#222b38":"#292839";
+  // The seat follows the pelvis independently of chest rotation.
+  const seat=group(body);
+  cut(seat,denim,[[-.186,.04,.021],[-.171,.155,.062],[-.151,.24,.12],
+    [-.106,.287,.15],[-.035,.299,.192],[.095,.254,.17]]);
+  stick(seat,"#191b26",[0,-.143,.125],[0,-.082,.161],.007);
+  cut(jacket,coat,[
+    [-.094,.35,.265],[-.08,.418,.319],[-.015,.429,.33],[.016,.446,.343],
+    [.053,.428,.332],[.088,.437,.329],[.165,.39,.301],[.21,.388,.303],
+    [.25,.377,.297],[.44,.401,.313],[.61,.452,.342],[.706,.482,.31],
+    [.766,.415,.266],[.816,.254,.205],[.85,.14,.155],[.855,.035,.035]]);
+  cut(jacket,trim,[[-.097,.385,.305],[-.086,.424,.325],[-.02,.433,.335],[-.015,.422,.324]]);
+  cut(jacket,accent,[[-.03,.435,.337],[-.021,.435,.337]]);
+  stick(jacket,black,[0,-.082,.332],[0,.15,.306],.018);
+  stick(jacket,"#b8a595",[0,-.082,.351],[0,.15,.322],.006);
   // Shadowed throat, neckline and raised asymmetric lapels.
   // Vertex shading blends the jaw shadow into the lighter throat.
   const neck = cut(body, skin, [
@@ -451,9 +442,9 @@ function fighter(index) {
     [1.025, 0.143, 0.117, -0.014],
     [1.11, 0.158, 0.124, -0.014],
   ]);
-  neck.scale.set(.72,1.035,.78);
+  neck.scale.set(.655,1.035,.745);
   const neckTint = [];
-  for (const value of [0.53, 0.82, 0.68, 0.35, 0.21, 0.16]) {
+  for (const value of [0.57, 0.8, 0.46, 0.26, 0.18, 0.14]) {
     for (let j = 0; j < 28; j++)
       neckTint.push(value, value * 0.9, value * 0.85);
   }
@@ -490,8 +481,8 @@ function fighter(index) {
       0.79,
       0.13,
       0.115,
-      0.172,
-      0.143,
+      0.126,
+      0.126,
     );
     lapel.rotation.z = -side * 0.38;
     stick(jacket, trim, [0, 0.56, 0.331], [side * 0.216, 0.892, 0.211], 0.049);
@@ -636,10 +627,10 @@ function fighter(index) {
     ball(head, hair, 0, 0.366, -0.03, 0.47, 0.325, 0.323);
   }
   // Keep the portrait and expression rig intact. Head size is independent of shoulder width.
-  head.scale.set(.414,.362,.405).multiplyScalar(1+(build-1)*.32);
+  head.scale.set(.374,.348,.378).multiplyScalar(1+(build-1)*.32);
   for (let s of [-1, 1]) {
     const sleeve = garment(body, coat, accent, true),
-      trouser = garment(body, "#232139", accent, false);
+      trouser = garment(body, denim, accent, false);
     let hand = group(body);
     let cuff = ball(body, black, 0, 0, 0, 0.149, 0.11, 0.146);
     let tape = ball(body, white, 0, 0, 0, 0.146, 0.035, 0.15);
@@ -667,9 +658,9 @@ function fighter(index) {
       ).rotation.z = -0.19;
     const shinBand = shape(body, rod, trim, 0, 0, 0, 0.125, 0.068, 0.125);
     const shinEdge = shape(body, rod, accent, 0, 0, 0, 0.125, 0.018, 0.125);
-    hand.scale.setScalar(.61);
-    foot.scale.set(.82,.8,.76);
-    for(const wrap of [cuff,tape,band])wrap.scale.multiplyScalar(.66);
+    hand.scale.set(.53,.505,.51);
+    foot.scale.set(.84,.72,.695);
+    for(const wrap of [cuff,tape,band])wrap.scale.multiplyScalar(.54);
     limbs.push({
       sleeve,
       trouser,
@@ -836,7 +827,7 @@ function fighter(index) {
     body,
     head,
     face,
-    limbs,
+    seat, limbs,
     aura,
     shadow: shadow(stage, 0.87),
   };
@@ -1233,12 +1224,12 @@ function pose(a, f, t) {
   a.shadow.material.opacity = 0.92 / (1 + f.y * 1.7);
   a.shadow.scale.x = (2.4 + 0.45 * down) * a.build;
   let h =
-    1.334 +
+    1.411 +
     [0.025, 0.04, 0.017][f.id] * sin(rhythm + f.id) -
     0.4 * (act === "sweep" ? 1 : f.duck || 0) -
     0.086 * Math.abs(walk) -
     0.08 * guard -
-    down * .884;
+    down * .961;
   if (upper) h += 0.14 * hit;
   body.position.y = h;
   body.rotation.z =
@@ -1300,9 +1291,10 @@ function pose(a, f, t) {
     head.rotation.y-=.12*windUp;
   }
   if (idle) {
-    a.jacket.rotation.y = .32+.075*sin(rhythm*.52);
-    body.position.x = 0;
-    body.rotation.z = 0;
+    a.jacket.rotation.y = .43+.044*sin(rhythm*.39);
+    body.position.y= h=1.41+.009*sin(t*2.7+f.id);
+    body.position.x = -.038+.019*sin(t*1.43);
+    body.rotation.z = -.039+.015*sin(t*1.43);
     head.rotation.set(
       0.02 + 0.024 * breath,
       .28+.085*sin(t*1.4+f.id),
@@ -1340,7 +1332,7 @@ function pose(a, f, t) {
     }
   }
   // Apply the final rotation around the neck socket, with the same jaw clearance for every build.
-  head.position.set(0, .954 - .024 * guard, .026);
+  head.position.set(0, (f.skin<2?.955:.914) - .025 * guard, .026);
   head.position.add(
     v(0, 0.647 * head.scale.y, 0).applyQuaternion(head.quaternion),
   );
@@ -1369,11 +1361,12 @@ function pose(a, f, t) {
     );
     o.rotation.z = 0.3 * sin(i + t);
   });
+  a.seat.rotation.y=idle?.34:.84;
   for (let l of limbs) {
     let s = l.s,
       front = s === 1,
       active = act === "grab" || act === "super" || s === (f.alt ? -1 : 1);
-    let shoulder = v(s * .318 * a.build, .716, 0).applyAxisAngle(
+    let shoulder = v(s * .324 * a.build, .693, 0).applyAxisAngle(
         v(0, 1, 0),
         a.jacket.rotation.y,
       ),
@@ -1457,11 +1450,10 @@ function pose(a, f, t) {
     }
     if (down) wrist.lerp(v(-0.35, 0.63, -s * 0.39), down);
     if(idle){
-      // Three easy stances: counter guard, bouncing lead and open power stance.
-      const beat=sin(rhythm*.65+s);
-      wrist.set(s*(.444+.04*beat),[.25,.17,-.078][f.id]+s*.07+.055*beat,.244-s*.092);
-      if(front)wrist.lerp(v(.33,.67,.41),[.63,.52,.28][f.id]+.31*ready);
-      else wrist.lerp(v(-.19,.48,.365),.72*ready);
+      const beat=sin(t*2.8+s);
+      wrist.set(s*(.419+.019*beat),-.194+.018*beat,.147-s*.137);
+      const lift=front?[.34,.17,.05][f.id]:[.09,.24,.045][f.id];
+      wrist.lerp(v(s*.245,.658+s*.07,.422-s*.136),lift+ready*(.92-lift));
     }else if(!down && !f.win){
       if(!act)wrist.y+=.085*(1-guard);
       if(swing && active){
@@ -1478,10 +1470,10 @@ function pose(a, f, t) {
     axis.normalize();
     const limit=.962+.13*hit;
     if(reach>limit)wrist.copy(shoulder).addScaledVector(axis,limit);
-    const pole=idle?v(s*.6,-1,-.32):v(-.46,-1,-s*.52);
+    const pole=idle?v(s*.32,-1,-.82):v(-.46,-1,-s*.52);
     pole.addScaledVector(axis,-pole.dot(axis)).normalize();
     const elbow=shoulder.clone().lerp(wrist,.5).addScaledVector(pole,
-      Math.sqrt(Math.max(.0016,.226-.25*reach*reach))*(1-.64*(swing&&active?hit:0)));
+      Math.sqrt(Math.max(.0016,.214-.25*reach*reach))*(1-.64*(swing&&active?hit:0)));
     l.sleeve(shoulder, elbow, wrist);
     const foreRotation = new T.Quaternion().setFromUnitVectors(
       v(0, 1, 0),
@@ -1498,9 +1490,10 @@ function pose(a, f, t) {
     l.hand.rotation.z =
       0.27 - 0.59 * (active ? hit : 0) + 0.12 * sin(rhythm + s);
 
+    if(idle)l.hand.rotation.z=Math.atan2(wrist.y-elbow.y,wrist.x-elbow.x);
     l.hand.position.copy(wrist);
 
-    let hip = v(s * 0.122, 0, -s * 0.15),
+    let hip = v(s * .097, -.054, -s * .112),
       ankle = v(
         s * (book[5] + walk * 0.28),
         -h + .09 + Math.max(0, cos(f.stride || 0) * s) * 0.185 * (f.gait || 0),
@@ -1548,23 +1541,23 @@ function pose(a, f, t) {
     }
     if (front && kneeDrive) knee.lerp(v(0.98, 0.39, -0.18), hit);
     if (idle) {
-      hip.set(s * 0.17 * a.build, 0, 0);
-      ankle.set(s*.298*a.build,-h+.093,-s*.126);
-      knee.set(s*.24*a.build,ankle.y*.49,.074-s*.05);
+      hip.set(s*.137*a.build,-.055,-s*.049);
+      ankle.set(s*.269*a.build-body.position.x,-h+.086,-s*.153).applyAxisAngle(v(0,0,1),-body.rotation.z);
+      knee.set(s*.18*a.build+.05,ankle.y*.51,.077-s*.088);
     }
-    l.foot.rotation.y = idle ? -1.39+s*.24 : (front ? -.18 : -.58-.78*(kick?hit:0));
+    l.foot.rotation.y = idle ? -1.26+s*.29 : (front ? -.18 : -.58-.78*(kick?hit:0));
     l.trouser(hip, knee, ankle);
     const shinRotation = new T.Quaternion().setFromUnitVectors(
       v(0, 1, 0),
       ankle.clone().sub(knee).normalize(),
     );
     for (const [band, u] of [
-      [l.shinBand, 0.58],
-      [l.shinEdge, 0.64],
+      [l.shinBand, .858],
+      [l.shinEdge, .891],
     ]) {
       band.position.lerpVectors(knee, ankle, u);
       band.quaternion.copy(shinRotation);
-      band.scale.x = band.scale.z = .109;
+      band.scale.x = band.scale.z = .089;
     }
 
     l.foot.position.copy(ankle);
@@ -2540,42 +2533,16 @@ const knit = new T.MeshStandardMaterial({
   side: T.DoubleSide,
 });
 function garment(parent, base, accent, arm) {
-  const sections = arm
-    ? [
-        [-0.34, 0.025],
-        [-0.23, 0.114],
-        [-0.05, 0.165],
-        [0.16, 0.183],
-        [0.32, 0.169],
-        [0.42, 0.15],
-        [0.46, 0.15],
-        [0.62, 0.144],
-        [0.8, 0.14],
-        [0.94, 0.135],
-        [1, 0.135],
-        [1.08, 0.136],
-        [1.2, 0.147],
-        [1.37, 0.144],
-        [1.55, 0.122],
-        [1.76, 0.106],
-        [1.86, 0.074],
-      ]
-    : [
-        [-0.13, 0.07],
-        [0, 0.158],
-        [0.23, 0.185],
-        [0.47, 0.181],
-        [0.66, 0.168],
-        [0.84, 0.147],
-        [0.98, 0.143],
-        [1.1, 0.138],
-        [1.25, 0.148],
-        [1.39, 0.15],
-        [1.51, 0.139],
-        [1.74, 0.108],
-        [1.94, 0.097],
-        [2, 0.07],
-      ];
+  // Cross sections at the deltoid, biceps, elbow, forearm and wrist,
+  // or the seat, quads, kneecap, calf and gathered ankle.
+  const sections=arm?
+    [[-.25,.026],[-.19,.077],[-.08,.104],[.06,.117],[.19,.116],[.34,.105],
+    [.46,.099],[.61,.1],[.75,.086],[.815,.096],[.88,.082],[.94,.09],[1,.082],
+    [1.085,.088],[1.19,.092],[1.32,.087],[1.48,.077],[1.62,.069],[1.79,.064],[1.91,.056]]:
+    [[-.17,.086],[-.07,.147],[.046,.162],[.17,.166],[.31,.163],[.52,.145],
+    [.68,.126],[.8,.11],[.86,.116],[.92,.107],[1,.107],[1.045,.099],[1.09,.108],
+    [1.14,.101],[1.28,.116],[1.39,.115],[1.54,.102],[1.68,.088],[1.73,.096],
+    [1.79,.085],[1.82,.092],[1.87,.086],[1.98,.074],[2,.063]];
   const count = 24,
     indices = [],
     colors = [],
@@ -2587,12 +2554,10 @@ function garment(parent, base, accent, arm) {
   pos.setUsage(T.DynamicDrawUsage);
   sections.forEach(([k, r], i) => {
     for (let j = 0; j < count; j++) {
-      const stripe =
-        (j === 0 || j === 12) && k > 0.05 && k < (arm ? 0.83 : 1.72);
-      const color = new T.Color(stripe ? accent : base);
-      color.multiplyScalar(
-        (0.86 + 0.16 * cos((j * pi) / 6)) * (i === 5 || i === 9 ? 0.7 : 1),
-      );
+      const color=new T.Color(base);
+      const seam=(j===6||j===18);
+      if(seam && arm && k>.15 && k<.74)color.lerp(new T.Color(accent),.24);
+      color.multiplyScalar((seam?.7:1)*(1+.06*cos(j*pi/3))*(i===9||i===11||i===17?.73:1));
       colors.push(color.r, color.g, color.b);
       const a = i * count + j,
         b = i * count + ((j + 1) % count);
@@ -2618,7 +2583,7 @@ function garment(parent, base, accent, arm) {
       t = v(),
       cross = v();
     sections.forEach(([k, r], i) => {
-      r*=arm ? .68 : .83;
+      const fold=(k>.76&&k<1.15)||(!arm&&k>1.65);
       if (k <= 1) p.copy(a).addScaledVector(ab, k);
       else p.copy(b).addScaledVector(bc, k - 1);
       const bend = Math.max(0, 1 - Math.abs(1 - k) / 0.39);
@@ -2633,13 +2598,14 @@ function garment(parent, base, accent, arm) {
       cross.crossVectors(t, axis);
       for (let j = 0; j < count; j++) {
         const angle = (j * 2 * pi) / count;
-        const x = cos(angle) * r,
-          y = sin(angle) * r;
+        const cloth=r*(1+.022*cos(5*angle+3*k)+(fold?.049*sin(3*angle+i*2):0));
+        const x=cos(angle)*cloth*(arm?1:1.075), y=sin(angle)*cloth;
+        const crease=fold?.018*sin(angle+i*.59):0;
         pos.setXYZ(
           i * count + j,
-          p.x + x * axis.x + y * cross.x,
-          p.y + x * axis.y + y * cross.y,
-          p.z + x * axis.z + y * cross.z,
+          p.x + crease*t.x + x * axis.x + y * cross.x,
+          p.y + crease*t.y + x * axis.y + y * cross.y,
+          p.z + crease*t.z + x * axis.z + y * cross.z,
         );
       }
     });

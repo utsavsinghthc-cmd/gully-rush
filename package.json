@@ -1,1 +1,1 @@
-{"name":"gully-rush","version":"16.5.0","private":true,"scripts":{"start":"node relay.cjs","test":"node test.cjs"}}
+{"name":"gully-rush","version":"16.6.0","private":true,"scripts":{"start":"node relay.cjs","test":"node test.cjs"}}
