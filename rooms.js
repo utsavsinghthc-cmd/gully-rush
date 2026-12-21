@@ -117,7 +117,7 @@ function online() {
  <div class="entry"><input id="joinKey" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD 2345" aria-describedby="hintCode"><button id="pasteKey">Paste</button></div>
  <div id="hintCode" role="status">Enter the 8 characters your friend shared.</div>
  <button id="joinRoom">Join</button>
- <p>Both players need Nawab Tribute 16.4. Share only with trusted friends. A direct connection can reveal your IP address.</p></div>`,
+ <p>Both players need Nawab Tribute 16.5. Share only with trusted friends. A direct connection can reveal your IP address.</p></div>`,
     [["Back", () => {}]],
   );
   const field = $("#joinKey"),

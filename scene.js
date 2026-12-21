@@ -416,7 +416,9 @@ function fighter(index) {
   const build = design?.[5] ?? [1, 0.975, 1.055][id];
   const trim = index===2?"#251d20":["#68112a", "#093d39", "#111328"][id];
   const accent = index===2?"#ffb735":design?.[3] ?? [glove, "#adff59", "#f8b53a"][id];
-  jacket.scale.x = build;
+  jacket.scale.set(.82*build,1.04,.77);
+  // A fitted waistband bridges the pelvis and the shirt during twists.
+  cut(body, "#222031", [[-.13,.235,.174],[-.075,.286,.203],[.025,.274,.213],[.075,.25,.2]]);
   cut(jacket, coat, [
     [0.03, 0.31, 0.25],
     [0.16, 0.345, 0.28],
@@ -449,6 +451,7 @@ function fighter(index) {
     [1.025, 0.143, 0.117, -0.014],
     [1.11, 0.158, 0.124, -0.014],
   ]);
+  neck.scale.set(.72,1.035,.78);
   const neckTint = [];
   for (const value of [0.53, 0.82, 0.68, 0.35, 0.21, 0.16]) {
     for (let j = 0; j < 28; j++)
@@ -632,6 +635,8 @@ function fighter(index) {
     }
     ball(head, hair, 0, 0.366, -0.03, 0.47, 0.325, 0.323);
   }
+  // Keep the portrait and expression rig intact. Head size is independent of shoulder width.
+  head.scale.set(.414,.362,.405).multiplyScalar(1+(build-1)*.32);
   for (let s of [-1, 1]) {
     const sleeve = garment(body, coat, accent, true),
       trouser = garment(body, "#232139", accent, false);
@@ -662,6 +667,9 @@ function fighter(index) {
       ).rotation.z = -0.19;
     const shinBand = shape(body, rod, trim, 0, 0, 0, 0.125, 0.068, 0.125);
     const shinEdge = shape(body, rod, accent, 0, 0, 0, 0.125, 0.018, 0.125);
+    hand.scale.setScalar(.61);
+    foot.scale.set(.82,.8,.76);
+    for(const wrap of [cuff,tape,band])wrap.scale.multiplyScalar(.66);
     limbs.push({
       sleeve,
       trouser,
@@ -1169,13 +1177,13 @@ function pose(a, f, t) {
   const power = f.act?.skill !== undefined || act === "super";
   const strike = T.MathUtils.smoothstep(
     u,
-    power ? frame - 0.158 : 0.068,
+    power ? frame - .093 : frame * (f.act?.heavy ? .49 : .28),
     frame,
   );
   const follow = T.MathUtils.smoothstep(
     u,
     frame + (power ? 0.016 : 0.036),
-    power ? Math.min(0.991, frame + 0.29) : 0.974,
+    power ? Math.min(.99, frame + .204) : .89,
   );
   const gathered = power ? sin(pi * clamp(u / frame)) : 0;
   let hit = strike * (1 - follow),
@@ -1225,12 +1233,12 @@ function pose(a, f, t) {
   a.shadow.material.opacity = 0.92 / (1 + f.y * 1.7);
   a.shadow.scale.x = (2.4 + 0.45 * down) * a.build;
   let h =
-    1.115 +
+    1.334 +
     [0.025, 0.04, 0.017][f.id] * sin(rhythm + f.id) -
     0.4 * (act === "sweep" ? 1 : f.duck || 0) -
     0.086 * Math.abs(walk) -
     0.08 * guard -
-    down * 0.65;
+    down * .884;
   if (upper) h += 0.14 * hit;
   body.position.y = h;
   body.rotation.z =
@@ -1279,13 +1287,25 @@ function pose(a, f, t) {
   if (kneeDrive) body.rotation.z -= 0.19 * hit;
   if (shin) body.rotation.z -= 0.18 * hit;
   body.rotation.z += 0.055 * walk - 0.075 * guard;
+  // Drive the punch from the rear leg and unwind the lead shoulder at contact.
+  const windUp = act ? sin(pi*clamp(u/frame))*(1-hit) : 0;
+  const release = act ? sin(pi*clamp((u-frame)/(1-frame))) : 0;
+  if(swing || kick){
+    const strength=power?1:f.act.heavy?.78:.52;
+    body.position.y-=strength*(.114*windUp+.062*release);
+    body.position.x+=strength*(.12*hit-.078*windUp);
+    body.rotation.z+=strength*(.11*windUp-.09*release);
+    a.jacket.rotation.y+=(kick?1:f.alt?1:-1)*strength*(.57*hit-.34*windUp);
+    head.rotation.z-=body.rotation.z*.49;
+    head.rotation.y-=.12*windUp;
+  }
   if (idle) {
-    a.jacket.rotation.y = 0.026 * sin(rhythm);
+    a.jacket.rotation.y = .32+.075*sin(rhythm*.52);
     body.position.x = 0;
     body.rotation.z = 0;
     head.rotation.set(
       0.02 + 0.024 * breath,
-      0.045 * sin(t * 1.4 + f.id),
+      .28+.085*sin(t*1.4+f.id),
       0.012 * breath,
     );
   }
@@ -1320,7 +1340,7 @@ function pose(a, f, t) {
     }
   }
   // Apply the final rotation around the neck socket, with the same jaw clearance for every build.
-  head.position.set(0, 0.886 - 0.026 * guard, 0.012);
+  head.position.set(0, .954 - .024 * guard, .026);
   head.position.add(
     v(0, 0.647 * head.scale.y, 0).applyQuaternion(head.quaternion),
   );
@@ -1353,7 +1373,7 @@ function pose(a, f, t) {
     let s = l.s,
       front = s === 1,
       active = act === "grab" || act === "super" || s === (f.alt ? -1 : 1);
-    let shoulder = v(s * 0.365 * a.build, 0.686, 0).applyAxisAngle(
+    let shoulder = v(s * .318 * a.build, .716, 0).applyAxisAngle(
         v(0, 1, 0),
         a.jacket.rotation.y,
       ),
@@ -1436,16 +1456,32 @@ function pose(a, f, t) {
       else if(s<0) wrist.lerp(v(-.035,.783,.445),.91*(1-guard));
     }
     if (down) wrist.lerp(v(-0.35, 0.63, -s * 0.39), down);
-    let elbow = shoulder.clone().lerp(wrist, 0.5);
-    elbow.x -= (s === -1 ? 0.135 : 0.04) * (1 - hit);
-    elbow.y -= 0.348 * (1 - (swing && active ? hit : 0));
-    elbow.z -= s * 0.122;
-    if (idle)
-      elbow.set(
-        s * 0.506 * a.build,
-        0.29 + 0.024 * breath + 0.16 * ready,
-        0.125 + 0.16 * ready,
-      );
+    if(idle){
+      // Three easy stances: counter guard, bouncing lead and open power stance.
+      const beat=sin(rhythm*.65+s);
+      wrist.set(s*(.444+.04*beat),[.25,.17,-.078][f.id]+s*.07+.055*beat,.244-s*.092);
+      if(front)wrist.lerp(v(.33,.67,.41),[.63,.52,.28][f.id]+.31*ready);
+      else wrist.lerp(v(-.19,.48,.365),.72*ready);
+    }else if(!down && !f.win){
+      if(!act)wrist.y+=.085*(1-guard);
+      if(swing && active){
+        shoulder.x+=.123*hit;
+        wrist.y+=.15*hit;
+        wrist.x-=.115*windUp;
+        wrist.z-=s*.127*windUp;
+      }
+      if(kick) wrist.z-=s*.14*hit;
+    }
+    // Two-link elbow, biased down and out. Avoid overextension on arcs.
+    const axis=wrist.clone().sub(shoulder);
+    const reach=axis.length();
+    axis.normalize();
+    const limit=.962+.13*hit;
+    if(reach>limit)wrist.copy(shoulder).addScaledVector(axis,limit);
+    const pole=idle?v(s*.6,-1,-.32):v(-.46,-1,-s*.52);
+    pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+    const elbow=shoulder.clone().lerp(wrist,.5).addScaledVector(pole,
+      Math.sqrt(Math.max(.0016,.226-.25*reach*reach))*(1-.64*(swing&&active?hit:0)));
     l.sleeve(shoulder, elbow, wrist);
     const foreRotation = new T.Quaternion().setFromUnitVectors(
       v(0, 1, 0),
@@ -1467,7 +1503,7 @@ function pose(a, f, t) {
     let hip = v(s * 0.122, 0, -s * 0.15),
       ankle = v(
         s * (book[5] + walk * 0.28),
-        -h + 0.12 + Math.max(0, cos(f.stride || 0) * s) * 0.185 * (f.gait || 0),
+        -h + .09 + Math.max(0, cos(f.stride || 0) * s) * 0.185 * (f.gait || 0),
         -s * 0.216,
       );
     if (f.y > 0) {
@@ -1478,15 +1514,15 @@ function pose(a, f, t) {
     if (kick && front)
       ankle.lerp(
         v(
-          f.act?.heavy ? 1.55 : 1.32,
+          f.act?.heavy ? 1.37 : 1.24,
           act === "sweep" ? -0.35 : f.act?.heavy ? 0.78 : 0.28,
           -0.12,
         ),
         hit,
       );
     if (kick && front) {
-      ankle.y += 0.384 * wind + 0.28 * gathered * (1 - hit);
-      ankle.x -= 0.14 * wind;
+      ankle.y += .54*windUp + .24*release*(1-hit);
+      ankle.x -= .27*windUp+.12*release*(1-hit);
       ankle.z += book[7] * sin(pi * u) * (f.act.heavy ? -1 : 1);
       ankle.y += book[6] * wind;
       if (motion) {
@@ -1505,14 +1541,18 @@ function pose(a, f, t) {
     if (down) ankle.lerp(v(s * 0.1, -0.95, -s * 0.19), down);
     let knee = hip.clone().lerp(ankle, 0.5);
     knee.x += (low ? 0.38 : 0.17) * (1 - (kick && front ? hit : 0));
-    knee.y += kick && front ? hit * 0.25 : 0;
+    if(kick && front){
+      knee.x+=.24*windUp;
+      knee.y+=.34*windUp+.128*hit;
+      knee.z+=.13*windUp;
+    }
     if (front && kneeDrive) knee.lerp(v(0.98, 0.39, -0.18), hit);
     if (idle) {
       hip.set(s * 0.17 * a.build, 0, 0);
-      ankle.set(s * 0.325 * a.build, -h + 0.12, 0);
-      knee.set(s * 0.286 * a.build, ankle.y * 0.49, 0.145);
+      ankle.set(s*.298*a.build,-h+.093,-s*.126);
+      knee.set(s*.24*a.build,ankle.y*.49,.074-s*.05);
     }
-    l.foot.rotation.y = idle ? -1.57 + s * 0.17 : 0;
+    l.foot.rotation.y = idle ? -1.39+s*.24 : (front ? -.18 : -.58-.78*(kick?hit:0));
     l.trouser(hip, knee, ankle);
     const shinRotation = new T.Quaternion().setFromUnitVectors(
       v(0, 1, 0),
@@ -1524,7 +1564,7 @@ function pose(a, f, t) {
     ]) {
       band.position.lerpVectors(knee, ankle, u);
       band.quaternion.copy(shinRotation);
-      band.scale.x = band.scale.z = 0.137;
+      band.scale.x = band.scale.z = .109;
     }
 
     l.foot.position.copy(ankle);
@@ -1823,7 +1863,13 @@ function draw(fs, t, dt, cheer) {
       anticipation = sin(pi * clamp(u / caster.act.frame)) ** 2;
     const impact = Math.exp(-(((u - caster.act.frame) / 0.054) ** 2));
     cam.rotateZ(caster.dir * (0.05 * anticipation - 0.022 * impact));
-    cam.translateZ(0.63 * anticipation + 0.21 * impact);
+    // Arc around the wind-up. Pull out for contact, then settle on recovery.
+    const slot=voiceSlot(caster);
+    const orbit=sin(pi*2*clamp(u/caster.act.frame))*anticipation;
+    cam.translateX(caster.dir*orbit*[.31,-.42,.47,-.52][slot]);
+    cam.rotateY(caster.dir*orbit*[.075,-.1,.116,-.13][slot]);
+    cam.translateZ(.68*anticipation+.30*impact);
+    cam.translateY(.135*anticipation);
   }
   if (ref.close) {
     const p = ref.close;
@@ -2327,6 +2373,17 @@ function drawArt(rig, f, u) {
     }
     c.restore();
   }
+  if(!finisher && prefs.motion){
+    const flare=T.MathUtils.smoothstep(q,.7,1)*(1-T.MathUtils.smoothstep(release,0,.36));
+    c.save();
+    c.globalAlpha=flare*.77;
+    const arcY=skill?y:162;
+    for(let i=0;i<(skill?2:4);i++){
+      const radius=45+18*i+release*215;
+      ring(x,arcY,radius,radius*.72,(i%2?1:-1)*.65,4-i,i%2?light:color,3*u+i*1.8,2.2);
+    }
+    c.restore();
+  }
   if (a.contact !== undefined) {
     const power = finisher ? 0.58 : skill ? 1 : 1.28;
     const size = power * (0.12 + 0.88 * T.MathUtils.smoothstep(q, 0.85, 1.1));
@@ -2561,6 +2618,7 @@ function garment(parent, base, accent, arm) {
       t = v(),
       cross = v();
     sections.forEach(([k, r], i) => {
+      r*=arm ? .68 : .83;
       if (k <= 1) p.copy(a).addScaledVector(ab, k);
       else p.copy(b).addScaledVector(bc, k - 1);
       const bend = Math.max(0, 1 - Math.abs(1 - k) / 0.39);

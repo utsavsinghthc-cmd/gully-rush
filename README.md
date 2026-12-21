@@ -1,6 +1,6 @@
 # Gully Rush — Nawab Edition
 
-Awadh Beat plays during the menu and combat. Nawab selection and match victory use excerpts from the supplied Dhurandhar title track. The crown appears only during Nawab’s match victory celebration. Audio begins on the first tap or key.
+Gully Cypher, an original beatbox-style instrumental, plays during the menu and combat. Nawab selection and match victory use excerpts from the supplied Dhurandhar title track. The crown appears only during Nawab’s match victory celebration. Audio begins on the first tap or key.
 
 Developer Utsav Singh plays Nawab. Select Nawab to replay the three-second intro.
 
