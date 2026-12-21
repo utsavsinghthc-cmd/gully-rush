@@ -136,17 +136,61 @@ function settings(inGame = false) {
   });
 }
 $("#config").onclick = () => settings();
-$("#full").hidden = !document.fullscreenEnabled;
-$("#full").onclick = async () => {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
-  } catch {
-    modal("<h2>Fullscreen</h2>Use your browser’s fullscreen control.", [
-      ["Back", () => {}],
-    ]);
+// Android may require a fresh touch before accepting a fullscreen request.
+(() => {
+  const button = $("#full");
+  const landscape = matchMedia("(orientation: landscape)");
+  const android = /Android/i.test(navigator.userAgent);
+  const root = document.documentElement;
+  let armed = false, automatic = false, busy = false;
+  button.hidden = !document.fullscreenEnabled;
+  async function enter() {
+    if (!armed || busy || document.fullscreenElement || !landscape.matches) return;
+    busy = true;
+    automatic = true;
+    try {
+      await root.requestFullscreen({navigationUI: "hide"});
+      armed = false;
+      if (!landscape.matches && document.fullscreenElement === root)
+        await document.exitFullscreen();
+    } catch {
+      automatic = false;
+      // A denied rotation request leaves the next trusted tap available.
+    } finally {
+      busy = false;
+    }
   }
-};
+  function rotate() {
+    armed = landscape.matches && !document.fullscreenElement;
+    if (armed) enter();
+    else if (!landscape.matches && automatic && document.fullscreenElement === root)
+      document.exitFullscreen().catch(() => {});
+  }
+  if (android && document.fullscreenEnabled) {
+    landscape.addEventListener("change", rotate);
+    window.addEventListener("pointerup", event => {
+      if (armed && event.isTrusted && !button.contains(event.target)) enter();
+    }, true);
+    rotate();
+  }
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) automatic = false;
+    armed = false;
+    requestAnimationFrame(resize);
+  });
+  button.onclick = async () => {
+    if (busy) return;
+    armed = automatic = false;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await root.requestFullscreen();
+    } catch {
+      modal("<h2>Fullscreen</h2>Use your browser’s fullscreen control.", [
+        ["Back", () => {}],
+      ]);
+    }
+  };
+})();
 function saveRecord() {
   if (!local && !training && !net.role) {
     results.push({ id: ids[0], win: won === 0, best: matchStats[0].best });
