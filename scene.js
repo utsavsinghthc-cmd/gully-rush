@@ -87,7 +87,7 @@ const portraitMat = new T.MeshStandardMaterial({
   roughness: 0.94,
   emissiveMap: faceAtlas,
   emissive: 0xffffff,
-  emissiveIntensity: 0.39,
+  emissiveIntensity: 0.28,
   color: 0xcccccc,
   vertexColors: true,
   map: faceAtlas,
@@ -442,9 +442,12 @@ function fighter(index) {
     [1.025, 0.143, 0.117, -0.014],
     [1.11, 0.158, 0.124, -0.014],
   ]);
-  neck.scale.set(.655,1.035,.745);
+  const socket=neck.geometry.attributes.position;
+  neck.userData.rest=socket.array.slice();
+  socket.setUsage(T.DynamicDrawUsage);
+  neck.scale.set(.60,1,.54);
   const neckTint = [];
-  for (const value of [0.57, 0.8, 0.46, 0.26, 0.18, 0.14]) {
+  for (const value of [0.48, 0.6, 0.34, 0.24, 0.16, 0.14]) {
     for (let j = 0; j < 28; j++)
       neckTint.push(value*.85,value*.78,value*.72);
   }
@@ -580,6 +583,13 @@ function fighter(index) {
     ? new T.Mesh(guestMesh(index), index===11?utsavFace:extraFaces)
     : new T.Mesh(sculpt(id, false), portraitMat);
   head.add(face);
+  // A tapered lower skull closes the gap between portrait, ears and nape.
+  if(index>=2){
+    cut(head,index===8?coat:index===7?"#413557":"#472b24",[
+      [-.58,.123,.107,.028],[-.495,.244,.194,.02],
+      [-.35,.308,.233,.003],[-.164,.348,.236,-.026],[.05,.345,.208,-.047]
+    ]);
+  }
   if(index===2){
     ball(head,hair,0,.075,-.072,.346,.49,.273);
     head.scale.set(.686,.602,.667);
@@ -1347,15 +1357,20 @@ function pose(a, f, t, opponent) {
       body.rotation.z-=.11*bow;
     }
   }
-  // Apply the final rotation around the neck socket, with the same jaw clearance for every build.
-  // Pivot the chin just ahead of the spine, with the throat following the jaw.
+  // Anchor at the base of the skull. Keep the collar fixed while the upper
+  // neck follows the moving head, even during strong recoil or victory bows.
   const facing=head.rotation.y;
-  head.position.set(.054*sin(facing), (f.skin<2?.934:.905)-.025*guard,.054*cos(facing));
-  a.neck.position.set(head.position.x*.53,0,head.position.z*.48);
-  a.neck.rotation.y=facing*.62;
-  head.position.add(
-    v(0, 0.647 * head.scale.y, 0).applyQuaternion(head.quaternion),
-  );
+  const pivot=v(.082*sin(facing), (f.skin<2?1.005:.995)-.019*guard,.082*cos(facing));
+  head.position.copy(pivot).add(v(0,.35*head.scale.y,0).applyQuaternion(head.quaternion));
+  const n=a.neck, points=n.geometry.attributes.position, rest=n.userData.rest;
+  const nape=v(0,-.215*head.scale.y,0).applyQuaternion(head.quaternion).add(head.position);
+  for(let k=0;k<points.count;k++){
+    const y=rest[k*3+1], w=T.MathUtils.smoothstep(y,.81,1.06);
+    points.setXYZ(k,rest[k*3]+w*nape.x/n.scale.x,y+w*(nape.y-1.046),
+      rest[k*3+2]+w*(nape.z-.065)/n.scale.z);
+  }
+  points.needsUpdate=true;
+  n.geometry.computeVertexNormals();
   const fxTime =
     u < frame ? (0.45 * u) / frame : 0.45 + (0.55 * (u - frame)) / (1 - frame);
   cast(a.signature, f.id, act === "super" && f.skin < 3 ? fxTime : 0);

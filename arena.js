@@ -336,7 +336,8 @@ const expansionReady = Promise.all([
   extraFaces = portraitMat.clone();
   extraFaces.map = extraFaces.emissiveMap = heads;
   extraFaces.alphaTest = 0.57;
-  extraFaces.vertexColors = false;
+  extraFaces.vertexColors = true;
+  extraFaces.emissiveIntensity=.245;
   nawabFace=extraFaces.clone(); nawabFace.map=nawabFace.emissiveMap=nawab;
   utsavFace = extraFaces.clone(); utsavFace.map = utsavFace.emissiveMap = utsav;
   excitedFaces = extraFaces.clone();
@@ -358,6 +359,7 @@ function guestMesh(index, excited = false) {
     surprise = [],
     sneer = [],
     wince = [];
+  const lighting=[];
   let eye = [0.51, 0.515, 0.433, 0.53, 0.54, 0.49, 0.52, 0.5][k],
     lip = [0.76, 0.77, 0.68, 0.77, 0.804, 0.68, 0.79, 0.78][k],
     mid = [0, 0.005, 0.01, 0.005, -0.01, 0, -0.008, -0.036][k],
@@ -374,7 +376,13 @@ function guestMesh(index, excited = false) {
     );
     const nose =
       0.067 * Math.exp(-((a / 0.092) ** 2 + ((y - eye - 0.112) / 0.103) ** 2));
-    pos.setXYZ(j, a * 1.295, (0.502 - y) * 1.37, 0.07 + 0.357 * bulge + nose);
+    // Curve the temples into the skull and roll the underside of the chin inward.
+    const rim=T.MathUtils.smoothstep(Math.abs(a),.22,.43);
+    const jawline=T.MathUtils.smoothstep(y,.795,.991);
+    const shade=1.04-.27*rim-.49*jawline;
+    lighting.push(shade,shade,shade);
+    pos.setXYZ(j,a*(1.295-.114*rim),(0.502-y)*1.37,
+      .04+.342*bulge+nose-.152*rim-.103*jawline);
     if(index===11 || index===2) uv.setXY(j,(+excited+x)/2,1-y); else uv.setXY(
       j,
       ((k % 4) + 0.007 + x * 0.986) / 4,
@@ -431,6 +439,7 @@ function guestMesh(index, excited = false) {
     wince,
   ].map((arr) => new T.Float32BufferAttribute(arr, 3));
   geo.computeVertexNormals();
+  geo.setAttribute("color",new T.Float32BufferAttribute(lighting,3));
   guestMeshes.set(key, geo);
   return geo;
 }
