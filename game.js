@@ -932,6 +932,7 @@ all("[data-k]").forEach((b) => {
   b.oncontextmenu = (e) => e.preventDefault();
 });
 function brain(f, g, dist, dt) {
+  if(level>0)return duelBrain(f,g,dist,dt);
   ai.wait -= dt;
   if (ai.wait > 0 || f.stun || f.act) {
     if (dist < 1.33 && ai.move === f.dir) ai.move = 0;
@@ -1465,4 +1466,63 @@ function loop(now) {
   if (net.role === "host" && phase !== "end") broadcast(now);
   updateBars();
   draw(fs, tm, dt, phase === "result" || phase === "end");
+}
+// Decide from visible moves, spacing and recovery. Both levels use the same
+// input queue, energy costs, reach and damage as a human player.
+function duelBrain(f,g,dist,dt) {
+  const hard=level===2, incoming=g.act;
+  ai.wait-=dt;
+  if(f.stun || f.act || f.buffer.length) {
+    ai.move=0;
+    ai.low=false;
+    return;
+  }
+  if(incoming && !incoming.done && incoming!==ai.seen &&
+     incoming.time>=(hard?.064:.112) && dist<incoming.reach+incoming.dash+.12){
+    ai.seen=incoming;
+    if(incoming.type!=="grab" && Math.random()<(hard?.84:.55)){
+      ai.move=-f.dir;
+      ai.low=false;
+      ai.wait=Math.max(.05,incoming.frame*incoming.duration-incoming.time+.025);
+      return;
+    }
+  }
+  if(ai.wait>0 && !(ai.move===f.dir && dist<1.46))return;
+  ai.wait=(hard?.095:.17)+Math.random()*(hard?.066:.11);
+  ai.low=false;
+  ai.move=0;
+  const punish=g.stun>0 || incoming?.done;
+  const roll=Math.random();
+  function queue(action){
+    f.buffer.push({...action,at:tm});
+    ai.wait=(hard?.29:.485)+Math.random()*(hard?.12:.23);
+  }
+  if(g.down>.14 || g.y>.86){
+    ai.move=dist>1.55?f.dir:0;
+    return;
+  }
+  if(g.block && dist<1.23 && roll<(hard?.92:.66))return queue({type:"grab"});
+  if(g.block && dist>=1.23 && dist<2.3 && roll<.69){ai.move=f.dir;return}
+  if(f.energy>=100 && dist<2.02 && !g.block)return queue({type:"super"});
+  if(f.energy>=40 && f.energy<80 && !g.block && g.y<.36 &&
+     roll<(hard?.29:.155) && (punish || dist>1.7 || g.hp<22)){
+    const slots=[0,1].filter(i=>dist<arts[f.skin][i][3]+arts[f.skin][i][5]-.06);
+    if(slots.length)return queue({skill:slots[Math.floor(Math.random()*slots.length)]});
+  }
+  if(dist>(hard?1.96:1.8) || (dist>1.62 && roll>(hard?.49:.20))){
+    ai.move=f.dir;
+    return;
+  }
+  if(!punish && !incoming && roll<(hard?.075:.20)){ai.move=-f.dir;return}
+  if(dist>1.64)return queue({type:dist<1.78 && !g.y?"sweep":"roundhouse"});
+  if(!g.block && roll<(hard?.54:.235) && (!incoming || punish)){
+    const candidates=[0,1,2,3,4,5].filter(i=>{
+      const code=chainData(f.skin,i)[1][0];
+      return beats[code][2]>=dist && (!g.low || beats[code][0]==="kick");
+    });
+    if(candidates.length)return queue({pair:candidates[Math.floor(Math.random()*candidates.length)]});
+  }
+  const type=g.low?"kick":incoming&&!incoming.done?"punch":
+    dist<1.2 && roll>.86?"grab":roll<.65?"punch":roll<.82?"cross":"kick";
+  queue({type});
 }

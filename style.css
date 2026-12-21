@@ -2370,3 +2370,13 @@ main nav .wild{color:#42f8db}
  #decision.coronation b{font-size:min(12vw,6dvh)}
  #decision.coronation:after{content:"NE BAAZI MAAR LI!";background:none;width:100%;height:auto;font:900 min(3.3vw,1.9dvh) Arial;letter-spacing:.18em;color:#ffc450}
 }
+
+/* Leave room above the title on short desktop and landscape displays. */
+@media (orientation:landscape) {
+  main#select {padding-block:1.35dvh;max-height:98dvh;overflow-y:auto}
+  main#select header {padding-top:.2dvh}
+  main#select #options {margin:1.15dvh 0}
+  #options #levels div {grid-template-columns:repeat(3,minmax(0,1fr));flex:1;height:auto}
+  #options #levels button:nth-child(2){grid-column:auto;grid-row:auto}
+  #options #levels {display:flex;flex-direction:column}
+}
