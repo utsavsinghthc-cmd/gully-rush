@@ -3,13 +3,15 @@ const http = require("node:http"),
   fs = require("node:fs"),
   { WebSocketServer } = require("./ws.cjs");
 const types = {
+  webp:"image/webp",png:"image/png",webmanifest:"application/manifest+json",bin:"application/octet-stream",apk:"application/vnd.android.package-archive",exe:"application/octet-stream",
   html: "text/html",
   css: "text/css",
   js: "text/javascript",
   woff2: "font/woff2",
 };
 const files = [
-  "index.html",
+  "index.html", "rush.png","rush.webmanifest","GullyRush.exe","GullyRush.apk",
+  "rush-hot.webp","rush-aarav.webp","rush-cast.webp","rush-audio.bin","rush-city.webp","rush-lines.js","rush-stage.webp","rush-cover.webp","rush-art.js","rush-nawab.webp","rush-face.webp",
   "scene.js",
   "arena.js",
   "rooms.js",

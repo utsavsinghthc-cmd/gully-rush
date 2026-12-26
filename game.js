@@ -225,12 +225,10 @@ let voiceGate = 0,
   speaking = null;
 function decodeClip(clip) {
   if (!decoded.has(clip)) {
-    const binary = atob(clip.mp3),
-      bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
-    const job = new Promise((resolve, reject) =>
-      ctx.decodeAudioData(bytes.buffer, resolve, reject),
-    );
-    decoded.set(clip, job);
+    const job = audioBytes().then(bytes=>new Promise((resolve,reject)=>
+      ctx.decodeAudioData(bytes.slice(clip.offset,clip.end),resolve,reject)
+    )).catch(e=>{decoded.delete(clip);throw e});
+    decoded.set(clip,job);
   }
   return decoded.get(clip);
 }
@@ -376,7 +374,11 @@ async function playClip(id, index, mode, offset = 0) {
     return true;
   } catch {
     if (current !== serial) return false;
-    const audio = new Audio("data:audio/mpeg;base64," + clip.mp3);
+    const data=await audioBytes().catch(()=>null);
+    if(!data || current!==serial)return false;
+    const url=URL.createObjectURL(new Blob([data.slice(clip.offset,clip.end)],{type:"audio/mpeg"}));
+    const audio=new Audio(url);
+    audio.onloadeddata=audio.onerror=()=>URL.revokeObjectURL(url);
     audio.volume = level;
     speaking = { id, index, audio, mode };
     if (offset) audio.currentTime = offset;

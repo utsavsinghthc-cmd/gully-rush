@@ -196,22 +196,11 @@ async function boot() {
   const loader = $("#boot"),
     status = $("#loadStatus");
   const frame = () => new Promise(requestAnimationFrame);
-  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-  const start = performance.now();
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let progress = 0;
-  async function step(n, label) {
-    status.textContent = label;
-    const from = progress,
-      started = performance.now();
-    do {
-      const elapsed = (await frame()) - started;
-      progress = Math.round(
-        from + (n - from) * (reduced ? 1 : clamp(elapsed / 175)),
-      );
-      loader.style.setProperty("--progress", progress + "%");
-      $("#pct").textContent = progress + "%";
-    } while (progress < n);
+  async function step(n,label){
+    status.textContent=label;
+    loader.style.setProperty("--progress",n+"%");
+    $("#pct").textContent=n+"%";
+    if(n===10 || n===54 || n===100) await frame();
   }
   for (let i = 0; i < 34; i++) {
     const spark = document.createElement("i");
@@ -252,9 +241,7 @@ async function boot() {
     renderer.render(scene, cam);
     await frame();
     await step(100, "Ready to fight");
-    await wait(
-      Math.max(320, (reduced ? 2300 : 3700) - (performance.now() - start)),
-    );
+    audioBytes().catch(()=>{});
   } catch (e) {
     console.error(e);
     status.textContent = "Startup interrupted";

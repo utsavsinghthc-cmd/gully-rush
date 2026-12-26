@@ -24,7 +24,7 @@ async function run() {
   };
   const page = await (await fetch(origin)).text();
   assert.match(page, /gully-relay/);
-  for(const [,src] of page.matchAll(/<script src="([^"]+)"/g)){ const res=await fetch(origin+"/"+src);assert.equal(res.status,200,src);await res.arrayBuffer();}
+  for(const [,src] of page.matchAll(/<script (?:defer )?src="([^"]+)"/g)){ const res=await fetch(origin+"/"+src);assert.equal(res.status,200,src);await res.arrayBuffer();}
   assert.equal((await fetch(origin + "/relay.cjs")).status, 404);
   const a = await join(true, "TEST2345");
   assert.equal(String((await once(a, "message"))[0]), "waiting");

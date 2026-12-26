@@ -166,8 +166,12 @@ function online() {
   };
 }
 $("#online").onclick = online;
-function connectRoom(host, code) {
-  const relay = !!document.querySelector("meta[name=gully-relay]");
+// Prefer HTTPS WebSockets for all new matches. Legacy codes still use PeerJS.
+const relayURL = "";
+function connectRoom(host, code, direct = false) {
+  const sameOrigin = !!document.querySelector("meta[name=gully-relay]");
+  const cloud = !!relayURL && !sameOrigin && !direct && (host || code.startsWith("R"));
+  const relay = cloud || sameOrigin;
   if (!relay && (!window.Peer || !window.RTCPeerConnection))
     return roomError("WebRTC is unavailable. Try Chrome or Edge.");
   if (window.AudioContext || window.webkitAudioContext) {
@@ -179,7 +183,10 @@ function connectRoom(host, code) {
       crypto.getRandomValues(new Uint8Array(8)),
       (n) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n % 32],
     ).join("");
+  if(host && cloud) code="R"+code.slice(1);
+  else if(host && !sameOrigin && code.startsWith("R")) code="P"+code.slice(1);
   let session = (net = {
+    cloud,
     role: host ? "host" : "guest",
     local,
     last: 0,
@@ -188,6 +195,11 @@ function connectRoom(host, code) {
   const active = () => net === session;
   const fail = (msg) => {
     if (!active()) return;
+    if(cloud && host && !session.conn && !$("#roomCode")){
+      disconnectRoom();
+      connectRoom(true,undefined,true);
+      return;
+    }
     if (phase !== "end" || session.me) roomError(msg);
     else {
       const btn = $("#inner button");
@@ -204,18 +216,20 @@ function connectRoom(host, code) {
   let peer;
   try {
     peer = session.peer = relay
-      ? relayPeer(host, code)
-      : new Peer(host ? "gully16v-" + code : undefined, peerSettings());
+      ? relayPeer(host, code, cloud)
+      : new Peer(host ? "gully16v-" + code : "grguest-"+Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"), peerSettings());
   } catch (e) {
     return fail("Could not open the room service.");
   }
   session.timer = setTimeout(
     () => fail("Room service timed out. Check your internet connection."),
-    20000,
+    cloud ? 9000 : 20000,
   );
   peer.on("error", (e) =>
     fail(
-      e.type === "peer-unavailable"
+      e.type === "relay-error"
+        ? "Could not reach the relay. Check your internet and retry."
+        : e.type === "peer-unavailable"
         ? "No host found. Check the room code."
         : "Room connection failed (" + e.type + "). Try a different network.",
     ),
@@ -283,7 +297,7 @@ function connectRoom(host, code) {
       if (!active()) return;
       clearTimeout(session.timer);
       session.heard = performance.now();
-      label.textContent = host ? "ONLINE • P1" : "ONLINE • P2";
+      label.textContent = (cloud ? "RELAY" : "ONLINE") + (host ? " • P1" : " • P2");
       session.watch = setInterval(() => {
         if (!active()) return;
         if (performance.now() - session.heard > 18000)
@@ -330,6 +344,7 @@ function connectRoom(host, code) {
       }
     };
     $("#roomCode").after(copy);
+    if(cloud)session.timer=setTimeout(()=>fail("Room expired. Host a new room."),600000);
   });
 }
 function peerSettings() {
@@ -340,7 +355,7 @@ function sendKey(k, down) {
   if (key >= 0 && net.conn?.open) net.conn.send({ key, down });
 }
 function broadcast(now, done = false) {
-  if (!net.conn?.open || (!done && now - net.last < 33)) return;
+  if (!net.conn?.open || (!done && now - net.last < (net.cloud ? 48 : 33))) return;
   net.last = now;
   net.conn.send({
     state: true,
@@ -491,8 +506,9 @@ addEventListener("resize", () => {
 });
 boot();
 // Same room protocol, optional same-origin WebSocket transport.
-function relayPeer(host, code) {
+function relayPeer(host, code, cloud) {
   const socket = new WebSocket(
+    cloud ? relayURL + "/v1/" + code + (host ? "/host" : "/guest") :
     (location.protocol === "https:" ? "wss://" : "ws://") +
       location.host +
       "/gully-room",
@@ -504,7 +520,9 @@ function relayPeer(host, code) {
     on: (k, f) => (handlers[k] = f),
     close: () => socket.close(),
     send: (data) => {
-      if (socket.readyState === 1) socket.send(JSON.stringify(data));
+      if(socket.readyState!==1)return;
+      if(data.state && !data.done && socket.bufferedAmount>32768)return;
+      socket.send(JSON.stringify(data));
     },
   };
   const peer = {
@@ -512,7 +530,7 @@ function relayPeer(host, code) {
     destroy: () => socket.close(),
     connect: () => conn,
   };
-  socket.onopen = () => socket.send(JSON.stringify({ host, code }));
+  if(!cloud) socket.onopen = () => socket.send(JSON.stringify({ host, code }));
   socket.onmessage = (e) => {
     if (e.data === "waiting") {
       events.open();
@@ -531,10 +549,10 @@ function relayPeer(host, code) {
       socket.close();
     }
   };
-  socket.onclose = () => {
+  socket.onclose = (e) => {
     conn.open = false;
     if (handlers.close) handlers.close();
-    else events.error?.({ type: "peer-unavailable" });
+    else events.error?.({ type: e.code===4001 ? "peer-unavailable" : "relay-error" });
   };
   return peer;
 }
