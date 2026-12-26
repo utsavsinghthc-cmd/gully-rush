@@ -167,7 +167,7 @@ function online() {
 }
 $("#online").onclick = online;
 // Prefer HTTPS WebSockets for all new matches. Legacy codes still use PeerJS.
-const relayURL = "";
+const relayURL = "wss://gully-rush-rooms.utsavsinghthc.workers.dev";
 function connectRoom(host, code, direct = false) {
   const sameOrigin = !!document.querySelector("meta[name=gully-relay]");
   const cloud = !!relayURL && !sameOrigin && !direct && (host || code.startsWith("R"));
@@ -223,7 +223,7 @@ function connectRoom(host, code, direct = false) {
   }
   session.timer = setTimeout(
     () => fail("Room service timed out. Check your internet connection."),
-    cloud ? 9000 : 20000,
+    cloud ? 16000 : 20000,
   );
   peer.on("error", (e) =>
     fail(
