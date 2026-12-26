@@ -24,6 +24,20 @@
       }
     </style>
     <link rel="stylesheet" href="style.css?v=16.9" />
+    <link rel="manifest" href="rush.webmanifest">
+    <link rel="apple-touch-icon" href="rush.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Gully Rush">
+    <style>
+      #rushDownloads{position:fixed;left:max(1%,env(safe-area-inset-left));top:max(1%,env(safe-area-inset-top));display:flex;gap:3px;z-index:3}
+      #rushDownloads a{display:flex;align-items:center;justify-content:center;gap:.32em;color:#fff5db;background:#161529ee;border:1px solid #ffce4370;border-radius:5px;text-decoration:none;padding:0 .6em;min-height:clamp(32px,5vh,48px);font:bold clamp(10px,1.02vw,16px) Arial,sans-serif;box-shadow:0 2px 5px #0004}
+      #rushDownloads a:before{content:"";width:1em;height:1em;background:#ffd337;clip-path:polygon(41% 3%,59% 3%,59% 44%,82% 44%,50% 76%,18% 44%,41% 44%,41% 3%,0 3%,0 100%,100% 100%,100% 69%,86% 69%,86% 86%,14% 86%,14% 69%,0 69%,0 3%)}
+      #rushDownloads a:hover,#rushDownloads a:focus-visible{border-color:#ffdc55;color:#ffdc55}
+      @media(orientation:portrait){#rushDownloads{top:calc(var(--bar) + 2px);left:50%;transform:translateX(-50%)}#rushDownloads a{font-size:clamp(11px,3vw,16px);min-height:clamp(28px,4dvh,40px)}}
+      @media(orientation:landscape) and (max-width:980px){#rushDownloads a{font-size:clamp(9px,1.25vw,12px);padding:0 .38em;min-height:8.8dvh}}
+      @media(orientation:landscape) and (max-width:740px){#rushDownloads a:before{display:none}}
+      @media(display-mode:standalone){#rushDownloads{display:none}}
+    </style>
   </head>
   <body>
     <section id="boot" role="status">
@@ -67,6 +81,11 @@
     </section>
     <canvas id="world"></canvas>
     <main id="select" inert>
+      <div id="rushDownloads" role="group" aria-label="Download Gully Rush">
+        <a href="GullyRush.apk" download aria-label="Download Android APK">Android</a>
+        <a href="?install=ios" id="rushIOS" aria-label="Install iOS web app">iOS</a>
+        <a href="GullyRush.exe" download aria-label="Download Windows 10 or 11 x64 EXE">Windows</a>
+      </div>
       <div id="rail">
         <button id="duals">Combos</button><button id="record">★　Record</button
         ><button id="config">⚙　Settings</button
@@ -165,5 +184,26 @@
     <script src="club.js?v=16.9.1"></script>
     <script src="combos.js?v=16.9"></script>
     <script src="rooms.js?v=16.9"></script>
+    <script>
+      (() => {
+        const query = new URLSearchParams(location.search);
+        const app = query.get("app");
+        if (navigator.standalone || app === "android" || app === "windows") {
+          document.getElementById("rushDownloads").remove();
+          return;
+        }
+        function installIOS(){
+          modal('<h2>Gully Rush · iOS</h2><p>Open <strong>playforme.dpdns.org</strong> in Safari on your iPhone or iPad.</p><p>Tap <strong>Share → Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</p><p>Launch from your Home Screen. Internet required for the game and friend rooms.</p>', [["Back to fighters",()=>{}]]);
+        }
+        document.getElementById("rushIOS").onclick = e => {e.preventDefault();installIOS()};
+        if(query.get("install")==="ios"){
+          const select=document.getElementById("select");
+          const ready=new MutationObserver(show);
+          function show(){if(!select.inert && !select.hidden){ready.disconnect();installIOS()}}
+          ready.observe(select,{attributes:true,attributeFilter:["inert","hidden"]});
+          show();
+        }
+      })();
+    </script>
   </body>
 </html>
